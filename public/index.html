@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,7 +22,7 @@ button{width:100%;padding:15px;border:0;border-radius:12px;background:linear-gra
 button:disabled{opacity:.5}
 .secondary{background:#242530}
 #result{margin-top:20px;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
-.status{color:#a78bfa;text-align:center;margin-top:15px}
+.status{color:#a78bfa;text-align:center;margin-top:15px;white-space:pre-wrap}
 .scene{background:#101116;border:1px solid #333;border-radius:14px;padding:15px;margin:15px 0}
 .scene h3{margin:0 0 10px}
 .scene img{width:100%;border-radius:10px;margin-top:12px}
@@ -31,6 +30,7 @@ button:disabled{opacity:.5}
 .footer{text-align:center;color:#666;font-size:12px;margin:25px}
 audio{width:100%;margin-top:15px}
 .download-link{display:block;text-align:center;color:#a78bfa;margin-top:15px}
+.research-box{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere;color:#ddd}
 </style>
 </head>
 
@@ -46,6 +46,30 @@ audio{width:100%;margin-top:15px}
 
 <label>Topic / Idea</label>
 <textarea id="topic" placeholder="Example: Vivo X500 camera features, Mumbai local train story, AI news..."></textarea>
+
+<label>Creator Intent / Angle</label>
+<select id="intent">
+<option>Neutral / Balanced Explainer</option>
+<option>Positive / Praise</option>
+<option>Critical Analysis</option>
+<option>Comparison</option>
+<option>Viral / Hype</option>
+<option>Sales Promotion</option>
+<option>News Explainer</option>
+<option>Documentary / Investigative</option>
+<option>Emotional Storytelling</option>
+<option>Personal Opinion</option>
+<option>Educational</option>
+</select>
+
+<button id="researchBtn" class="secondary" onclick="researchTopic()">🔎 DEEP RESEARCH / WEB SEARCH</button>
+<div class="status" id="researchStatus"></div>
+
+<div id="researchOutput" style="display:none">
+<h3>Research Findings</h3>
+<div class="research-box" id="researchText"></div>
+<button class="secondary" onclick="copyResearch()">COPY RESEARCH</button>
+</div>
 
 <label>Content Format</label>
 <select id="format">
@@ -93,19 +117,14 @@ audio{width:100%;margin-top:15px}
 
 <div class="card" id="outputCard" style="display:none">
 <h2>Your Content</h2>
-
 <div id="result"></div>
 
 <button class="secondary" onclick="copyResult()">COPY CONTENT</button>
-
 <button onclick="createSceneCards()">CREATE SCENE CARDS 🎬</button>
 
 <div class="status" id="sceneStatus"></div>
-
 <div id="scenes"></div>
-
 <div id="voiceover"></div>
-
 </div>
 
 <div class="footer">NILVEX AI STUDIO • AI CONTENT WORKFLOW</div>
@@ -114,6 +133,71 @@ audio{width:100%;margin-top:15px}
 <script>
 
 let generatedBrief='';
+let researchBrief='';
+
+/* DEEP RESEARCH */
+
+async function researchTopic(){
+
+const topic=document.getElementById('topic').value.trim();
+
+if(topic.length<3){
+alert('Please enter your topic first');
+return;
+}
+
+const btn=document.getElementById('researchBtn');
+const status=document.getElementById('researchStatus');
+
+btn.disabled=true;
+btn.textContent='RESEARCHING...';
+status.textContent='Searching and verifying information...';
+
+document.getElementById('researchOutput').style.display='none';
+
+try{
+
+const response=await fetch('/api/research',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({
+topic,
+language:document.getElementById('language').value,
+intent:document.getElementById('intent').value
+})
+});
+
+const data=await response.json();
+
+if(!response.ok)throw new Error(data.error||'Research failed');
+
+researchBrief=data.result||data.research||data.content||'';
+
+if(!researchBrief)throw new Error('Research response was empty');
+
+document.getElementById('researchText').textContent=researchBrief;
+document.getElementById('researchOutput').style.display='block';
+
+status.textContent='Research completed ✅ Review findings before generating content.';
+
+}catch(error){
+
+status.textContent='Research error: '+error.message;
+alert(error.message);
+
+}finally{
+
+btn.disabled=false;
+btn.textContent='🔎 DEEP RESEARCH / WEB SEARCH';
+
+}
+
+}
+
+function copyResearch(){
+navigator.clipboard.writeText(researchBrief)
+.then(()=>alert('Research copied!'));
+}
 
 /* CONTENT GENERATION */
 
@@ -140,7 +224,9 @@ language:document.getElementById('language').value,
 style:document.getElementById('style').value,
 duration:document.getElementById('duration').value,
 audience:document.getElementById('audience').value,
-extra:document.getElementById('extra').value
+extra:document.getElementById('extra').value,
+intent:document.getElementById('intent').value,
+research:researchBrief
 };
 
 try{
@@ -153,15 +239,14 @@ body:JSON.stringify(data)
 
 const result=await response.json();
 
-if(!response.ok)
-throw new Error(result.error||'Something went wrong');
+if(!response.ok)throw new Error(result.error||'Something went wrong');
 
-generatedBrief=result.result;
+generatedBrief=result.result||'';
+
+if(!generatedBrief)throw new Error('Empty content received');
 
 document.getElementById('result').innerText=generatedBrief;
-
 document.getElementById('outputCard').style.display='block';
-
 document.getElementById('scenes').innerHTML='';
 document.getElementById('voiceover').innerHTML='';
 
@@ -182,12 +267,54 @@ btn.disabled=false;
 btn.innerText='GENERATE CONTENT 🚀';
 
 }
+
 }
 
 function copyResult(){
-
 navigator.clipboard.writeText(generatedBrief)
 .then(()=>alert('Copied!'));
+}
+
+/* STORYBOARD EXTRACTION */
+
+function getStoryboardSection(text){
+
+const headingRegex=/(?:scene[- ]by[- ]scene storyboard|storyboard|visual prompts)\s*[:\-]?\s*/i;
+const match=text.match(headingRegex);
+
+if(!match)return text;
+
+const start=match.index+match[0].length;
+const remaining=text.substring(start);
+
+const endRegex=/(?:editing notes|sound design|caption|hashtags|description|title|spoken script|voiceover script|narration script)\s*[:\-]?\s*/i;
+const endMatch=remaining.match(endRegex);
+
+return endMatch?remaining.substring(0,endMatch.index).trim():remaining.trim();
+
+}
+
+function splitSceneBlocks(text){
+
+return getStoryboardSection(text)
+.split(/(?=^\s*(?:#{1,4}\s*)?scene\s*\d+\s*[:\-–.]?)/im)
+.map(x=>x.trim())
+.filter(x=>/scene\s*\d+/i.test(x));
+
+}
+
+function extractImagePrompt(block){
+
+const match=block.match(
+/(?:visual prompt|image prompt|visuals?)\s*[:\-]\s*([\s\S]*?)(?=\n\s*(?:dialogue|voice|spoken script|camera|on.?screen text|sound|editing|scene\s*\d+)\s*[:\-]|\s*$)/i
+);
+
+if(match)return match[1].trim();
+
+return block
+.replace(/^\s*(?:#{1,4}\s*)?scene\s*\d+\s*[:\-–.]?\s*/i,'')
+.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-][\s\S]*$/im,'')
+.trim();
 
 }
 
@@ -195,35 +322,24 @@ navigator.clipboard.writeText(generatedBrief)
 
 function createSceneCards(){
 
-const text=generatedBrief;
 const sceneArea=document.getElementById('scenes');
-
 sceneArea.innerHTML='';
 
-const chunks=text.split(/(?=scene\s*\d+\s*[:\-–.]?)/i)
-.filter(x=>/scene\s*\d+/i.test(x));
+const chunks=splitSceneBlocks(generatedBrief);
 
 if(chunks.length===0){
-
-alert('Scene headings were not detected. Try generating a brief with clear Scene 1, Scene 2 headings.');
+alert('Storyboard scenes were not detected. Generate clear Scene 1, Scene 2 headings.');
 return;
-
 }
 
 document.getElementById('sceneStatus').innerText=
-chunks.length+' scenes detected. Edit prompts if needed, then generate each image.';
+chunks.length+' scenes detected. Review prompts and generate images.';
 
 chunks.forEach((chunk,index)=>{
 
 const titleMatch=chunk.match(/scene\s*\d+/i);
 const title=titleMatch?titleMatch[0]:'Scene '+(index+1);
-
-let prompt=chunk;
-
-const visualMatch=chunk.match(/(?:visual prompt|image prompt|visuals?)\s*[:\-]\s*([\s\S]*?)(?=\n(?:voice|dialogue|script|on.?screen|camera|sound|edit|scene)\s*[:\-]|\s*$)/i);
-
-if(visualMatch)
-prompt=visualMatch[1].trim();
+const prompt=extractImagePrompt(chunk);
 
 const card=document.createElement('div');
 card.className='scene';
@@ -237,7 +353,7 @@ label.textContent='Image prompt';
 card.appendChild(label);
 
 const textarea=document.createElement('textarea');
-textarea.value=prompt.trim();
+textarea.value=prompt;
 card.appendChild(textarea);
 
 const button=document.createElement('button');
@@ -269,9 +385,7 @@ return;
 
 button.disabled=true;
 button.textContent='GENERATING IMAGE...';
-
-status.textContent='AI is creating your image. This may take a little time.';
-
+status.textContent='AI is creating your image...';
 image.style.display='none';
 download.style.display='none';
 
@@ -288,8 +402,11 @@ format:document.getElementById('format').value
 
 const data=await response.json();
 
-if(!response.ok)
-throw new Error(data.error||'Image generation failed');
+if(!response.ok)throw new Error(data.error||'Image generation failed');
+if(!data.image)throw new Error('Image data was not returned');
+
+image.onload=()=>status.textContent='Image generated successfully ✅';
+image.onerror=()=>status.textContent='Image generated but preview failed.';
 
 image.src=data.image;
 image.style.display='block';
@@ -298,11 +415,9 @@ download.href=data.image;
 download.download=title.replace(/\s/g,'_')+'.png';
 download.style.display='block';
 
-status.textContent='Image generated successfully ✅';
-
 }catch(error){
 
-status.textContent='Error: '+error.message;
+status.textContent='Image error: '+error.message;
 alert(error.message);
 
 }finally{
@@ -320,23 +435,47 @@ sceneArea.appendChild(card);
 
 }
 
+/* CLEAN SPOKEN TEXT */
+
+function cleanSpokenText(text){
+
+return (text||'')
+
+.replace(/^\s*(?:\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}|\d{1,2}\s*[-–]\s*\d{1,2}\s*(?:sec|seconds))\s*/gim,'')
+
+.replace(/^\s*(?:visual prompt|image prompt|visuals?|camera direction|camera|on.?screen text|editing notes|sound effects?|music|transition)\s*[:\-].*$/gim,'')
+
+.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/gim,'')
+
+.replace(/^\s*\[[^\]]*(?:visual|camera|music|sound|effect|transition|on.?screen)[^\]]*\]\s*$/gim,'')
+
+.replace(/^\s*\([^)]*(?:visual|camera|music|sound|effect|transition|on.?screen)[^)]*\)\s*$/gim,'')
+
+.replace(/^\s*\d+[\).]\s*/gm,'')
+
+.replace(/^\s*[-•]\s*/gm,'')
+
+.replace(/^\s*(?:hook|intro|outro|scene description)\s*[:\-]\s*/gim,'')
+
+.replace(/\n{3,}/g,'\n\n')
+
+.trim();
+
+}
+
 /* DIALOGUE EXTRACTION */
 
 function extractDialogueScenes(brief){
 
 let text=brief||'';
 
-/* Find spoken script section */
+/* First try to isolate spoken script */
 
-const spokenSectionMatch=text.match(
-/(?:spoken script|spoken dialogue|dialogue script|voiceover script|narration script)\s*[:\-]?\s*([\s\S]*?)(?=\n\s*(?:#{1,4}\s*)?(?:scene[- ]by[- ]scene storyboard|storyboard|visual prompts|editing notes|sound design|caption|hashtags|description|title)\b|\n\s*\d+\.\s*(?:scene[- ]by[- ]scene storyboard|storyboard|visual prompts|editing notes|caption|hashtags)\b|$)/i
+const spokenMatch=text.match(
+/(?:spoken script|spoken dialogue|dialogue script|voiceover script|narration script)\s*[:\-]?\s*([\s\S]*?)(?=\n\s*(?:#{1,4}\s*)?(?:scene[- ]by[- ]scene storyboard|storyboard|visual prompts|editing notes|sound design|caption|hashtags|description|title)\b|$)/i
 );
 
-if(spokenSectionMatch){
-text=spokenSectionMatch[1].trim();
-}
-
-/* Remove markdown formatting */
+if(spokenMatch)text=spokenMatch[1].trim();
 
 text=text
 .replace(/```[\s\S]*?```/g,'')
@@ -345,15 +484,9 @@ text=text
 .replace(/^#{1,6}\s*/gm,'')
 .trim();
 
-/* Split using Scene headings */
-
 let blocks=text.split(
 /(?=^\s*(?:scene\s*\d+|scene\s*[a-z]+)\s*[:\-–.]?\s*)/im
-);
-
-blocks=blocks
-.map(block=>block.trim())
-.filter(Boolean);
+).map(x=>x.trim()).filter(Boolean);
 
 let scenes=[];
 
@@ -361,35 +494,23 @@ if(blocks.length>1){
 
 blocks.forEach((block,index)=>{
 
-let titleMatch=block.match(/^\s*(scene\s*\d+|scene\s*[a-z]+)\s*[:\-–.]?\s*/i);
+const titleMatch=block.match(/^\s*(scene\s*\d+|scene\s*[a-z]+)\s*[:\-–.]?\s*/i);
+const title=titleMatch?titleMatch[1]:'Scene '+(index+1);
 
-let title=titleMatch?titleMatch[1]:'Scene '+(index+1);
-
-if(titleMatch){
-block=block.replace(titleMatch[0],'').trim();
-}
-
-/* Remove visual and production instructions */
+if(titleMatch)block=block.replace(titleMatch[0],'').trim();
 
 block=block
 .replace(/(?:visual prompt|image prompt|visuals?|camera direction|camera|on.?screen text|editing notes|sound effects?|music|transition)\s*[:\-][\s\S]*/gi,'')
 .replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/gim,'')
-.replace(/^\s*\[[^\]]*(?:visual|camera|music|sound|effect|transition)[^\]]*\]\s*$/gim,'')
-.replace(/^\s*\([^)]*(?:visual|camera|music|sound|effect|transition)[^)]*\)\s*$/gim,'')
 .trim();
 
-if(block){
-scenes.push({
-title:title,
-dialogue:block
-});
-}
+if(block)scenes.push({title,dialogue:block});
 
 });
 
 }
 
-/* If scene headings weren't detected, split by timestamps */
+/* Timestamp fallback */
 
 if(scenes.length===0){
 
@@ -403,15 +524,12 @@ timeBlocks.forEach((block,index)=>{
 
 block=block
 .replace(/^\s*(?:\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}|\d{1,2}\s*[-–]\s*\d{1,2}\s*(?:sec|seconds))\s*/i,'')
-.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/i,'')
 .trim();
 
-if(block){
-scenes.push({
+if(block)scenes.push({
 title:'Scene '+(index+1),
 dialogue:block
 });
-}
 
 });
 
@@ -419,66 +537,27 @@ dialogue:block
 
 }
 
-/* Final fallback: split paragraphs */
+/* Paragraph fallback */
 
 if(scenes.length===0){
 
-const paragraphs=text
+scenes=text
 .split(/\n\s*\n/)
-.map(p=>p.trim())
-.filter(p=>p.length>5);
-
-scenes=paragraphs.map((p,index)=>({
-
+.map(x=>x.trim())
+.filter(x=>x.length>5)
+.map((p,index)=>({
 title:'Scene '+(index+1),
-
 dialogue:p
-.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/i,'')
-.trim()
-
 }));
 
 }
 
-/* Clean up dialogue text */
+/* Final cleanup */
 
-scenes=scenes.map(scene=>{
-
-let dialogue=scene.dialogue;
-
-dialogue=dialogue
-.replace(/^\s*\d+[\).]\s*/gm,'')
-.replace(/^\s*(?:hook|intro|outro|scene description)\s*[:\-]\s*/gim,'')
-.replace(/^\s*\[[^\]]*\]\s*$/gm,'')
-.replace(/^\s*\([^)]*\)\s*$/gm,'')
-.replace(/^\s*[-•]\s*/gm,'')
-.replace(/\n{3,}/g,'\n\n')
-.trim();
-
-return{
+scenes=scenes.map(scene=>({
 title:scene.title,
-dialogue:dialogue
-};
-
-}).filter(scene=>scene.dialogue.length>0);
-
-/* Prevent accidentally reading production sections */
-
-scenes=scenes.filter(scene=>{
-
-const d=scene.dialogue.toLowerCase();
-
-return !(
-d.startsWith('visual prompt')||
-d.startsWith('image prompt')||
-d.startsWith('camera direction')||
-d.startsWith('editing notes')||
-d.startsWith('sound design')||
-d.startsWith('caption')||
-d.startsWith('hashtags')
-);
-
-});
+dialogue:cleanSpokenText(scene.dialogue)
+})).filter(scene=>scene.dialogue.length>0);
 
 return scenes;
 
@@ -489,7 +568,6 @@ return scenes;
 function createVoiceoverUI(){
 
 const container=document.getElementById('voiceover');
-
 container.innerHTML='';
 
 const scenes=extractDialogueScenes(generatedBrief);
@@ -511,18 +589,16 @@ main.appendChild(generateAll);
 
 const allStatus=document.createElement('div');
 allStatus.className='status';
-allStatus.id='allVoiceStatus';
 main.appendChild(allStatus);
 
 const sceneContainer=document.createElement('div');
-sceneContainer.id='voiceScenes';
 main.appendChild(sceneContainer);
 
 container.appendChild(main);
 
 if(scenes.length===0){
 
-allStatus.textContent='No dialogue was detected. Please check the generated script.';
+allStatus.textContent='No dialogue detected. Please check generated script.';
 generateAll.disabled=true;
 return;
 
@@ -542,7 +618,6 @@ dialogueLabel.textContent='Spoken Dialogue';
 card.appendChild(dialogueLabel);
 
 const dialogue=document.createElement('textarea');
-dialogue.className='dialogue';
 dialogue.value=scene.dialogue;
 dialogue.placeholder='Only the words that should be spoken...';
 card.appendChild(dialogue);
@@ -552,7 +627,6 @@ voiceLabel.textContent='AI Voice';
 card.appendChild(voiceLabel);
 
 const voice=document.createElement('select');
-voice.className='voiceChoice';
 
 const voiceOptions=[
 ['coral','Coral – Natural Female'],
@@ -570,12 +644,10 @@ const voiceOptions=[
 ];
 
 voiceOptions.forEach(option=>{
-
 const opt=document.createElement('option');
 opt.value=option[0];
 opt.textContent=option[1];
 voice.appendChild(opt);
-
 });
 
 card.appendChild(voice);
@@ -585,7 +657,6 @@ styleLabel.textContent='Voice Style';
 card.appendChild(styleLabel);
 
 const style=document.createElement('select');
-style.className='voiceStyle';
 
 const styleOptions=[
 ['cinematic','Cinematic'],
@@ -597,12 +668,10 @@ const styleOptions=[
 ];
 
 styleOptions.forEach(option=>{
-
 const opt=document.createElement('option');
 opt.value=option[0];
 opt.textContent=option[1];
 style.appendChild(opt);
-
 });
 
 card.appendChild(style);
@@ -622,16 +691,15 @@ status.className='status sceneVoiceStatus';
 card.appendChild(status);
 
 const audioArea=document.createElement('div');
-audioArea.className='sceneAudio';
 card.appendChild(audioArea);
 
 sceneContainer.appendChild(card);
 
-/* Individual scene voice generation */
+/* Generate single scene */
 
 async function generateThisVoice(){
 
-const spokenText=dialogue.value.trim();
+const spokenText=cleanSpokenText(dialogue.value);
 
 if(!spokenText){
 status.textContent='Dialogue is empty.';
@@ -639,27 +707,21 @@ return;
 }
 
 if(spokenText.length>4096){
-
-status.textContent='Dialogue exceeds the 4096 character limit. Shorten this scene.';
-alert('This scene dialogue is too long. Please shorten it.');
+status.textContent='Dialogue exceeds 4096 characters. Shorten this scene.';
+alert('This scene dialogue is too long.');
 return;
-
 }
 
 generateBtn.disabled=true;
 regenerateBtn.disabled=true;
-
 status.textContent='Generating audio for '+scene.title+'...';
-
 audioArea.innerHTML='';
 
 try{
 
 const response=await fetch('/api/generate-voice',{
 method:'POST',
-headers:{
-'Content-Type':'application/json'
-},
+headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
 text:spokenText,
 voice:voice.value,
@@ -669,11 +731,8 @@ style:style.value
 
 const data=await response.json();
 
-if(!response.ok)
-throw new Error(data.error||'Voice generation failed');
-
-if(!data.audio)
-throw new Error('Audio data was not received from server');
+if(!response.ok)throw new Error(data.error||'Voice generation failed');
+if(!data.audio)throw new Error('Audio data was not received');
 
 const audio=document.createElement('audio');
 audio.controls=true;
@@ -689,7 +748,6 @@ download.textContent='⬇️ DOWNLOAD '+scene.title.toUpperCase()+' AUDIO';
 audioArea.appendChild(download);
 
 status.textContent='Audio generated successfully ✅';
-
 regenerateBtn.style.display='block';
 
 }catch(error){
@@ -707,39 +765,30 @@ regenerateBtn.disabled=false;
 
 generateBtn.onclick=generateThisVoice;
 regenerateBtn.onclick=generateThisVoice;
-
-/* Store function for Generate All */
-
 card.generateVoice=generateThisVoice;
 
 });
 
-/* Generate all sequentially */
+/* GENERATE ALL SEQUENTIALLY */
 
 generateAll.onclick=async()=>{
 
 generateAll.disabled=true;
 
 const cards=[...sceneContainer.querySelectorAll('.scene')];
-
 let successCount=0;
 
 for(let i=0;i<cards.length;i++){
 
-const card=cards[i];
-
-allStatus.textContent=
-'Generating Scene '+(i+1)+' of '+cards.length+'...';
+allStatus.textContent='Generating Scene '+(i+1)+' of '+cards.length+'...';
 
 try{
 
-await card.generateVoice();
+await cards[i].generateVoice();
 
-const status=card.querySelector('.sceneVoiceStatus');
+const status=cards[i].querySelector('.sceneVoiceStatus');
 
-if(status.textContent.includes('successfully')){
-successCount++;
-}
+if(status.textContent.includes('successfully'))successCount++;
 
 }catch(error){
 
