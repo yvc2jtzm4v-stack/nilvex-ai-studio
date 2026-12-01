@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -103,7 +104,6 @@ audio{width:100%;margin-top:15px}
 
 <div id="scenes"></div>
 
-<!-- VOICEOVER SECTION -->
 <div id="voiceover"></div>
 
 </div>
@@ -114,6 +114,8 @@ audio{width:100%;margin-top:15px}
 <script>
 
 let generatedBrief='';
+
+/* CONTENT GENERATION */
 
 async function generate(){
 
@@ -318,86 +320,338 @@ sceneArea.appendChild(card);
 
 }
 
-/* VOICEOVER GENERATOR */
+/* DIALOGUE EXTRACTION */
+
+function extractDialogueScenes(brief){
+
+let text=brief||'';
+
+/* Find spoken script section */
+
+const spokenSectionMatch=text.match(
+/(?:spoken script|spoken dialogue|dialogue script|voiceover script|narration script)\s*[:\-]?\s*([\s\S]*?)(?=\n\s*(?:#{1,4}\s*)?(?:scene[- ]by[- ]scene storyboard|storyboard|visual prompts|editing notes|sound design|caption|hashtags|description|title)\b|\n\s*\d+\.\s*(?:scene[- ]by[- ]scene storyboard|storyboard|visual prompts|editing notes|caption|hashtags)\b|$)/i
+);
+
+if(spokenSectionMatch){
+text=spokenSectionMatch[1].trim();
+}
+
+/* Remove markdown formatting */
+
+text=text
+.replace(/```[\s\S]*?```/g,'')
+.replace(/\*\*/g,'')
+.replace(/__/g,'')
+.replace(/^#{1,6}\s*/gm,'')
+.trim();
+
+/* Split using Scene headings */
+
+let blocks=text.split(
+/(?=^\s*(?:scene\s*\d+|scene\s*[a-z]+)\s*[:\-–.]?\s*)/im
+);
+
+blocks=blocks
+.map(block=>block.trim())
+.filter(Boolean);
+
+let scenes=[];
+
+if(blocks.length>1){
+
+blocks.forEach((block,index)=>{
+
+let titleMatch=block.match(/^\s*(scene\s*\d+|scene\s*[a-z]+)\s*[:\-–.]?\s*/i);
+
+let title=titleMatch?titleMatch[1]:'Scene '+(index+1);
+
+if(titleMatch){
+block=block.replace(titleMatch[0],'').trim();
+}
+
+/* Remove visual and production instructions */
+
+block=block
+.replace(/(?:visual prompt|image prompt|visuals?|camera direction|camera|on.?screen text|editing notes|sound effects?|music|transition)\s*[:\-][\s\S]*/gi,'')
+.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/gim,'')
+.replace(/^\s*\[[^\]]*(?:visual|camera|music|sound|effect|transition)[^\]]*\]\s*$/gim,'')
+.replace(/^\s*\([^)]*(?:visual|camera|music|sound|effect|transition)[^)]*\)\s*$/gim,'')
+.trim();
+
+if(block){
+scenes.push({
+title:title,
+dialogue:block
+});
+}
+
+});
+
+}
+
+/* If scene headings weren't detected, split by timestamps */
+
+if(scenes.length===0){
+
+const timeBlocks=text.split(
+/(?=^\s*(?:\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}|\d{1,2}\s*[-–]\s*\d{1,2}\s*(?:sec|seconds)))/im
+).filter(Boolean);
+
+if(timeBlocks.length>1){
+
+timeBlocks.forEach((block,index)=>{
+
+block=block
+.replace(/^\s*(?:\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}|\d{1,2}\s*[-–]\s*\d{1,2}\s*(?:sec|seconds))\s*/i,'')
+.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/i,'')
+.trim();
+
+if(block){
+scenes.push({
+title:'Scene '+(index+1),
+dialogue:block
+});
+}
+
+});
+
+}
+
+}
+
+/* Final fallback: split paragraphs */
+
+if(scenes.length===0){
+
+const paragraphs=text
+.split(/\n\s*\n/)
+.map(p=>p.trim())
+.filter(p=>p.length>5);
+
+scenes=paragraphs.map((p,index)=>({
+
+title:'Scene '+(index+1),
+
+dialogue:p
+.replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-]\s*/i,'')
+.trim()
+
+}));
+
+}
+
+/* Clean up dialogue text */
+
+scenes=scenes.map(scene=>{
+
+let dialogue=scene.dialogue;
+
+dialogue=dialogue
+.replace(/^\s*\d+[\).]\s*/gm,'')
+.replace(/^\s*(?:hook|intro|outro|scene description)\s*[:\-]\s*/gim,'')
+.replace(/^\s*\[[^\]]*\]\s*$/gm,'')
+.replace(/^\s*\([^)]*\)\s*$/gm,'')
+.replace(/^\s*[-•]\s*/gm,'')
+.replace(/\n{3,}/g,'\n\n')
+.trim();
+
+return{
+title:scene.title,
+dialogue:dialogue
+};
+
+}).filter(scene=>scene.dialogue.length>0);
+
+/* Prevent accidentally reading production sections */
+
+scenes=scenes.filter(scene=>{
+
+const d=scene.dialogue.toLowerCase();
+
+return !(
+d.startsWith('visual prompt')||
+d.startsWith('image prompt')||
+d.startsWith('camera direction')||
+d.startsWith('editing notes')||
+d.startsWith('sound design')||
+d.startsWith('caption')||
+d.startsWith('hashtags')
+);
+
+});
+
+return scenes;
+
+}
+
+/* VOICEOVER UI */
 
 function createVoiceoverUI(){
 
 const container=document.getElementById('voiceover');
 
-container.innerHTML=`
+container.innerHTML='';
 
-<div class="card">
+const scenes=extractDialogueScenes(generatedBrief);
 
-<h2>🎙️ AI Voiceover Studio</h2>
+const main=document.createElement('div');
+main.className='card';
 
-<p>Convert your generated content into AI voice.</p>
+const heading=document.createElement('h2');
+heading.textContent='🎙️ Scene-wise Voiceover Studio';
+main.appendChild(heading);
 
-<label>Voice Script</label>
+const description=document.createElement('p');
+description.textContent='Edit each scene dialogue. Generate, listen, regenerate and download audio scene by scene.';
+main.appendChild(description);
 
-<textarea id="voiceScript">${generatedBrief.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</textarea>
+const generateAll=document.createElement('button');
+generateAll.textContent='⚡ GENERATE ALL SCENE VOICES';
+main.appendChild(generateAll);
 
-<label>AI Voice</label>
+const allStatus=document.createElement('div');
+allStatus.className='status';
+allStatus.id='allVoiceStatus';
+main.appendChild(allStatus);
 
-<select id="voiceChoice">
+const sceneContainer=document.createElement('div');
+sceneContainer.id='voiceScenes';
+main.appendChild(sceneContainer);
 
-<option value="coral">Coral – Natural Female</option>
-<option value="alloy">Alloy – Neutral</option>
-<option value="ash">Ash – Deep Male</option>
-<option value="onyx">Onyx – Strong Male</option>
-<option value="nova">Nova – Energetic Female</option>
-<option value="shimmer">Shimmer – Soft Female</option>
-<option value="echo">Echo – Male Narrator</option>
-<option value="fable">Fable – Storytelling</option>
+container.appendChild(main);
 
-</select>
+if(scenes.length===0){
 
-<label>Voice Style</label>
-
-<select id="voiceStyle">
-
-<option value="cinematic">Cinematic</option>
-<option value="energetic">Energetic</option>
-<option value="news">News / Professional</option>
-<option value="calm">Calm</option>
-<option value="conversational">Conversational</option>
-<option value="dramatic">Dramatic</option>
-
-</select>
-
-<button id="voiceBtn" onclick="generateVoice()">
-GENERATE AI VOICE 🎙️
-</button>
-
-<div class="status" id="voiceStatus"></div>
-
-<div id="audioContainer"></div>
-
-</div>
-
-`;
+allStatus.textContent='No dialogue was detected. Please check the generated script.';
+generateAll.disabled=true;
+return;
 
 }
 
-/* GENERATE VOICE */
+scenes.forEach((scene,index)=>{
 
-async function generateVoice(){
+const card=document.createElement('div');
+card.className='scene';
 
-const text=document.getElementById('voiceScript').value.trim();
+const title=document.createElement('h3');
+title.textContent='🎙️ '+scene.title;
+card.appendChild(title);
 
-if(!text){
-alert('Please enter voice script');
+const dialogueLabel=document.createElement('label');
+dialogueLabel.textContent='Spoken Dialogue';
+card.appendChild(dialogueLabel);
+
+const dialogue=document.createElement('textarea');
+dialogue.className='dialogue';
+dialogue.value=scene.dialogue;
+dialogue.placeholder='Only the words that should be spoken...';
+card.appendChild(dialogue);
+
+const voiceLabel=document.createElement('label');
+voiceLabel.textContent='AI Voice';
+card.appendChild(voiceLabel);
+
+const voice=document.createElement('select');
+voice.className='voiceChoice';
+
+const voiceOptions=[
+['coral','Coral – Natural Female'],
+['alloy','Alloy – Neutral'],
+['ash','Ash – Deep Male'],
+['onyx','Onyx – Strong Male'],
+['nova','Nova – Energetic Female'],
+['shimmer','Shimmer – Soft Female'],
+['echo','Echo – Male Narrator'],
+['fable','Fable – Storytelling'],
+['sage','Sage'],
+['verse','Verse'],
+['cedar','Cedar'],
+['marin','Marin']
+];
+
+voiceOptions.forEach(option=>{
+
+const opt=document.createElement('option');
+opt.value=option[0];
+opt.textContent=option[1];
+voice.appendChild(opt);
+
+});
+
+card.appendChild(voice);
+
+const styleLabel=document.createElement('label');
+styleLabel.textContent='Voice Style';
+card.appendChild(styleLabel);
+
+const style=document.createElement('select');
+style.className='voiceStyle';
+
+const styleOptions=[
+['cinematic','Cinematic'],
+['energetic','Energetic'],
+['news','News / Professional'],
+['calm','Calm'],
+['conversational','Conversational'],
+['dramatic','Dramatic']
+];
+
+styleOptions.forEach(option=>{
+
+const opt=document.createElement('option');
+opt.value=option[0];
+opt.textContent=option[1];
+style.appendChild(opt);
+
+});
+
+card.appendChild(style);
+
+const generateBtn=document.createElement('button');
+generateBtn.textContent='GENERATE VOICE 🎙️';
+card.appendChild(generateBtn);
+
+const regenerateBtn=document.createElement('button');
+regenerateBtn.className='secondary';
+regenerateBtn.textContent='🔄 REGENERATE VOICE';
+regenerateBtn.style.display='none';
+card.appendChild(regenerateBtn);
+
+const status=document.createElement('div');
+status.className='status sceneVoiceStatus';
+card.appendChild(status);
+
+const audioArea=document.createElement('div');
+audioArea.className='sceneAudio';
+card.appendChild(audioArea);
+
+sceneContainer.appendChild(card);
+
+/* Individual scene voice generation */
+
+async function generateThisVoice(){
+
+const spokenText=dialogue.value.trim();
+
+if(!spokenText){
+status.textContent='Dialogue is empty.';
 return;
 }
 
-const btn=document.getElementById('voiceBtn');
-const status=document.getElementById('voiceStatus');
-const audioContainer=document.getElementById('audioContainer');
+if(spokenText.length>4096){
 
-btn.disabled=true;
-btn.innerText='GENERATING VOICE...';
+status.textContent='Dialogue exceeds the 4096 character limit. Shorten this scene.';
+alert('This scene dialogue is too long. Please shorten it.');
+return;
 
-status.innerText='AI is generating your voice. Please wait...';
-audioContainer.innerHTML='';
+}
+
+generateBtn.disabled=true;
+regenerateBtn.disabled=true;
+
+status.textContent='Generating audio for '+scene.title+'...';
+
+audioArea.innerHTML='';
 
 try{
 
@@ -407,13 +661,9 @@ headers:{
 'Content-Type':'application/json'
 },
 body:JSON.stringify({
-
-text:text,
-
-voice:document.getElementById('voiceChoice').value,
-
-style:document.getElementById('voiceStyle').value
-
+text:spokenText,
+voice:voice.value,
+style:style.value
 })
 });
 
@@ -422,40 +672,90 @@ const data=await response.json();
 if(!response.ok)
 throw new Error(data.error||'Voice generation failed');
 
-const audioData=data.audio||data.audioUrl||data.result;
-
-if(!audioData)
+if(!data.audio)
 throw new Error('Audio data was not received from server');
 
 const audio=document.createElement('audio');
-
 audio.controls=true;
-audio.src=audioData;
-
-audioContainer.appendChild(audio);
+audio.preload='metadata';
+audio.src=data.audio;
+audioArea.appendChild(audio);
 
 const download=document.createElement('a');
-
-download.href=audioData;
-download.download='NILVEX_Voiceover.mp3';
-download.textContent='⬇️ DOWNLOAD MP3';
+download.href=data.audio;
+download.download='NILVEX_'+scene.title.replace(/\s+/g,'_')+'.mp3';
 download.className='download-link';
+download.textContent='⬇️ DOWNLOAD '+scene.title.toUpperCase()+' AUDIO';
+audioArea.appendChild(download);
 
-audioContainer.appendChild(download);
+status.textContent='Audio generated successfully ✅';
 
-status.innerText='Voice generated successfully ✅';
+regenerateBtn.style.display='block';
 
 }catch(error){
 
-status.innerText='Error: '+error.message;
-alert(error.message);
+status.textContent='Error: '+error.message;
 
 }finally{
 
-btn.disabled=false;
-btn.innerText='GENERATE AI VOICE 🎙️';
+generateBtn.disabled=false;
+regenerateBtn.disabled=false;
 
 }
+
+}
+
+generateBtn.onclick=generateThisVoice;
+regenerateBtn.onclick=generateThisVoice;
+
+/* Store function for Generate All */
+
+card.generateVoice=generateThisVoice;
+
+});
+
+/* Generate all sequentially */
+
+generateAll.onclick=async()=>{
+
+generateAll.disabled=true;
+
+const cards=[...sceneContainer.querySelectorAll('.scene')];
+
+let successCount=0;
+
+for(let i=0;i<cards.length;i++){
+
+const card=cards[i];
+
+allStatus.textContent=
+'Generating Scene '+(i+1)+' of '+cards.length+'...';
+
+try{
+
+await card.generateVoice();
+
+const status=card.querySelector('.sceneVoiceStatus');
+
+if(status.textContent.includes('successfully')){
+successCount++;
+}
+
+}catch(error){
+
+console.error(error);
+
+}
+
+}
+
+allStatus.textContent=
+successCount+' of '+cards.length+' scene voices generated successfully.';
+
+generateAll.disabled=false;
+generateAll.textContent='⚡ GENERATE ALL SCENE VOICES';
+
+};
 
 }
 
