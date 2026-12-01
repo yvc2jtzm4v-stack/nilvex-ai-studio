@@ -1,58 +1,294 @@
-async function saveMedia(dataUrl,filename,type='image'){
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NILVEX AI STUDIO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08090d;color:#fff;font-family:Arial,sans-serif}
+.container{max-width:780px;margin:auto;padding:18px}
+.logo{font-size:27px;font-weight:900;letter-spacing:2px}
+.logo span{color:#8b5cf6}
+.sub{color:#999;margin:8px 0 25px}
+.card{background:#14151c;border:1px solid #292a35;border-radius:18px;padding:17px;margin-top:17px}
+h2{margin:0 0 10px}
+p{color:#aaa;line-height:1.5}
+label{display:block;margin:15px 0 8px;color:#ccc;font-size:14px}
+input,select,textarea{width:100%;padding:13px;border-radius:10px;border:1px solid #333;background:#0c0d12;color:white;font-size:16px}
+textarea{min-height:105px;resize:vertical}
+button{width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(90deg,#7c3aed,#2563eb);color:white;font-size:15px;font-weight:bold;margin-top:12px}
+button:disabled{opacity:.5}
+.secondary{background:#242530}
+.status{color:#a78bfa;text-align:center;margin-top:12px;line-height:1.5}
+.scene{background:#101116;border:1px solid #333;border-radius:14px;padding:14px;margin:14px 0}
+.scene h3{margin:0 0 10px}
+.scene img{width:100%;border-radius:10px;margin-top:12px}
+.small{font-size:12px;color:#888}
+.footer{text-align:center;color:#666;font-size:12px;margin:25px}
+audio{width:100%;margin-top:12px}
+.download-link{display:block;text-align:center;color:#a78bfa;margin-top:12px;overflow-wrap:anywhere}
+.source{display:block;color:#9caeff;margin:9px 0;overflow-wrap:anywhere}
+.badge{display:inline-block;border:1px solid #49415f;border-radius:20px;padding:5px 9px;color:#c4b5fd;font-size:12px;margin:3px 0 8px}
+.intent-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.research-box{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere;color:#ddd}
+.divider{height:1px;background:#30303b;margin:14px 0}
+</style>
+</head>
+<body>
+<div class="container">
 
+<div class="logo">NILVEX <span>AI STUDIO</span></div>
+<div class="sub">Research • Script • Scenes • Images • Voice</div>
+
+<div class="card">
+<h2>Create Your Content</h2>
+<p>Research first for factual topics, then build a production brief.</p>
+
+<label>Topic / Idea</label>
+<textarea id="topic" placeholder="Example: Vivo X500 camera features, current news, story idea..."></textarea>
+
+<label>Content Format</label>
+<select id="format">
+<option>Instagram Reel / YouTube Short (9:16)</option>
+<option>YouTube Video (16:9)</option>
+</select>
+
+<label>Language</label>
+<select id="language">
+<option>Marathi</option>
+<option>Hindi</option>
+<option>English</option>
+<option>Hinglish</option>
+</select>
+
+<label>Creator Intent</label>
+<select id="intent">
+<option value="neutral">Neutral / Balanced</option>
+<option value="positive">Positive / Praise</option>
+<option value="critical">Critical Analysis</option>
+<option value="comparison">Comparison</option>
+<option value="hype">Viral / Hype (no exaggeration)</option>
+<option value="promo">Sales Promotion</option>
+<option value="news">News / Explainer</option>
+<option value="documentary">Documentary / Investigative</option>
+<option value="emotional">Emotional Story</option>
+<option value="opinion">My Opinion / Perspective</option>
+</select>
+
+<label>Content Style</label>
+<select id="style">
+<option>Cinematic Documentary</option>
+<option>Viral Creator</option>
+<option>News Explainer</option>
+<option>Educational</option>
+<option>Professional Review</option>
+<option>Storytelling</option>
+</select>
+
+<label>Video Duration</label>
+<select id="duration">
+<option>30 seconds</option>
+<option>45 seconds</option>
+<option>60 seconds</option>
+<option>90 seconds</option>
+<option>3-5 minutes</option>
+<option>8-10 minutes</option>
+</select>
+
+<label>Target Audience</label>
+<input id="audience" placeholder="Creators, smartphone users, general audience">
+
+<label>Research focus / Extra instructions</label>
+<textarea id="extra" placeholder="Specific facts, products, angle, CTA, sources to prioritize..."></textarea>
+
+<button id="researchBtn" class="secondary" onclick="researchTopic()">🔎 DEEP RESEARCH / WEB SEARCH</button>
+<div class="status" id="researchStatus"></div>
+
+<div id="researchPanel" style="display:none">
+<div class="divider"></div>
+<h3>Research Findings</h3>
+<div id="researchText" class="research-box"></div>
+<div id="sources"></div>
+<button class="secondary" onclick="copyResearch()">COPY RESEARCH</button>
+</div>
+
+<button id="generateBtn" onclick="generateContent()">GENERATE CONTENT ✍️</button>
+<div class="status" id="status"></div>
+</div>
+
+<div class="card" id="outputCard" style="display:none">
+<h2>Your Content</h2>
+<div id="result" class="research-box"></div>
+<button class="secondary" onclick="copyResult()">COPY CONTENT</button>
+<button onclick="createSceneCards()">CREATE SCENE CARDS 🎬</button>
+<div class="status" id="sceneStatus"></div>
+<div id="scenes"></div>
+<div id="voiceover"></div>
+</div>
+
+<div class="footer">NILVEX AI STUDIO • RESEARCH-TO-CREATION WORKFLOW</div>
+</div>
+
+<script>
+let generatedBrief='',researchBrief='',researchSources=[],researchDone=false;
+const $=id=>document.getElementById(id);
+
+function getForm(){
+return{
+topic:$('topic').value.trim(),
+format:$('format').value,
+language:$('language').value,
+style:$('style').value,
+duration:$('duration').value,
+audience:$('audience').value,
+extra:$('extra').value,
+creatorIntent:$('intent').value
+};
+}
+
+async function researchTopic(){
+const f=getForm();
+if(f.topic.length<3){
+alert('Enter a topic first.');
+return;
+}
+const btn=$('researchBtn');
+btn.disabled=true;
+btn.textContent='SEARCHING WEB & VERIFYING...';
+$('researchStatus').textContent='Searching web sources. This can take some time.';
+$('researchPanel').style.display='none';
+
+try{
+const r=await fetch('/api/research',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify(f)
+});
+const d=await r.json();
+if(!r.ok)throw new Error(d.error||'Research failed');
+
+researchBrief=d.research||'';
+researchSources=d.sources||[];
+researchDone=true;
+$('researchText').textContent=researchBrief;
+$('sources').innerHTML='';
+
+researchSources.forEach(s=>{
+const a=document.createElement('a');
+a.className='source';
+a.href=s.url;
+a.target='_blank';
+a.rel='noopener';
+a.textContent='↗ '+s.title+' — '+s.url;
+$('sources').appendChild(a);
+});
+
+$('researchPanel').style.display='block';
+$('researchStatus').textContent='Research completed. '+researchSources.length+' source link(s) found. Use these findings in your script.';
+
+}catch(e){
+researchDone=false;
+$('researchStatus').textContent='Research error: '+e.message;
+alert(e.message);
+}finally{
+btn.disabled=false;
+btn.textContent='🔎 DEEP RESEARCH / WEB SEARCH';
+}
+}
+
+function copyResearch(){
+navigator.clipboard.writeText(
+researchBrief+'\n\nSources:\n'+researchSources.map(s=>s.title+' '+s.url).join('\n')
+).then(()=>alert('Research copied.'));
+}
+
+async function generateContent(){
+const f=getForm();
+if(f.topic.length<3){
+alert('Please enter a topic.');
+return;
+}
+
+const btn=$('generateBtn');
+btn.disabled=true;
+btn.textContent='GENERATING SCRIPT...';
+$('status').textContent=researchDone?
+'Using researched facts and selected creator intent...':
+'Generating cautiously (no research brief attached)...';
+
+try{
+const r=await fetch('/api/generate',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({
+...f,
+research:researchDone?
+researchBrief+'\n\nSOURCE LINKS:\n'+researchSources.map(s=>s.title+' '+s.url).join('\n'):''
+})
+});
+
+const d=await r.json();
+if(!r.ok)throw new Error(d.error||'Generation failed');
+
+generatedBrief=d.result;
+$('result').textContent=generatedBrief;
+$('outputCard').style.display='block';
+$('scenes').innerHTML='';
+$('voiceover').innerHTML='';
+$('sceneStatus').textContent='';
+$('status').textContent='Content generated successfully.';
+createVoiceoverUI();
+$('outputCard').scrollIntoView({behavior:'smooth'});
+
+}catch(e){
+$('status').textContent='Error: '+e.message;
+alert(e.message);
+}finally{
+btn.disabled=false;
+btn.textContent='GENERATE CONTENT ✍️';
+}
+}
+
+function copyResult(){
+navigator.clipboard.writeText(generatedBrief).then(()=>alert('Copied!'));
+}
+
+/* MEDIA SAVE FUNCTION — iPhone + Android + Desktop */
+async function saveMedia(dataUrl,filename,type='image'){
 if(!dataUrl){
 alert('Media not available.');
 return;
 }
 
 try{
-
 const blob=dataUrlToBlob(dataUrl);
 const file=new File([blob],filename,{
-type:blob.type|| (type==='image'?'image/png':'audio/mpeg')
+type:blob.type||(type==='image'?'image/png':'audio/mpeg')
 });
 
 /* iPhone: native Share Sheet */
 if(isIOS() && navigator.share){
-
 try{
-
 if(navigator.canShare && navigator.canShare({files:[file]})){
-await navigator.share({
-files:[file],
-title:filename
-});
-
+await navigator.share({files:[file],title:filename});
 return;
 }
-
 }catch(error){
-
 if(error.name==='AbortError')return;
-
 }
-
 }
 
 /* Fallback: open media */
 const objectUrl=URL.createObjectURL(blob);
 
 if(isIOS()){
-
 const opened=window.open(objectUrl,'_blank');
-
-if(!opened){
-window.location.href=objectUrl;
-}
-
-alert(type==='image'
-?'Image opened. Tap Share → Save Image.'
-:'Audio opened. Tap Share → Save to Files.');
-
-setTimeout(()=>{
-URL.revokeObjectURL(objectUrl);
-},120000);
-
+if(!opened)window.location.href=objectUrl;
+alert(type==='image'?
+'Image opened. Tap Share → Save Image.':
+'Audio opened. Tap Share → Save to Files.');
+setTimeout(()=>URL.revokeObjectURL(objectUrl),120000);
 return;
 }
 
@@ -61,21 +297,438 @@ const a=document.createElement('a');
 a.href=objectUrl;
 a.download=filename;
 a.style.display='none';
-
 document.body.appendChild(a);
 a.click();
 a.remove();
-
-setTimeout(()=>{
-URL.revokeObjectURL(objectUrl);
-},30000);
+setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
 
 }catch(error){
-
 alert('Unable to save media. Try opening it separately.');
-
 window.open(dataUrl,'_blank');
-
+}
 }
 
+function dataUrlToBlob(dataUrl){
+const parts=dataUrl.split(',');
+const mime=(parts[0].match(/:(.*?);/)||[])[1]||'application/octet-stream';
+const binary=atob(parts[1]);
+const bytes=new Uint8Array(binary.length);
+for(let i=0;i<binary.length;i++){
+bytes[i]=binary.charCodeAt(i);
 }
+return new Blob([bytes],{type:mime});
+}
+
+function isIOS(){
+return /iPad|iPhone|iPod/.test(navigator.userAgent)||
+(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+
+/* SCRIPT SECTION PARSING */
+function sectionText(text,heading,nextHeading){
+const re=new RegExp(
+'(?:^|\\n)\\s*#+\\s*'+heading+'\\s*\\n([\\s\\S]*?)(?=\\n\\s*#+\\s*'+nextHeading+'\\b|$)',
+'i'
+);
+const m=text.match(re);
+return m?m[1].trim():'';
+}
+
+function sceneBlocks(section){
+const re=/^\s*#{0,5}\s*(Scene\s*\d+\s*(?:\|[^\n]*)?)\s*$/gim;
+const matches=[...section.matchAll(re)];
+return matches.map((m,i)=>({
+heading:m[1].trim(),
+body:section.slice(
+m.index+m[0].length,
+matches[i+1]?.index??section.length
+).trim()
+}));
+}
+
+function cleanTiming(s){
+return s.replace(/\|\s*\d+\s*[-–]\s*\d+\s*(?:sec|seconds)?/i,'')
+.replace(/\s*\d+\s*[-–]\s*\d+\s*(?:sec|seconds)\s*/i,'')
+.trim();
+}
+
+function getDialogueScenes(){
+const spoken=sectionText(
+generatedBrief,
+'2\\.\\s*spoken script',
+'3\\.\\s*scene-by-scene storyboard'
+);
+let blocks=sceneBlocks(spoken);
+
+return blocks.map((b,i)=>({
+title:cleanTiming(b.heading)||'Scene '+(i+1),
+dialogue:b.body
+.replace(/^\s*Dialogue\s*:\s*/i,'')
+.replace(/^\s*(?:\*\*Dialogue\*\*)\s*:?\s*/i,'')
+.replace(/^\s*\[[^\]]*\]\s*$/gm,'')
+.trim()
+})).filter(x=>x.dialogue);
+}
+
+function getStoryboardScenes(){
+const story=sectionText(
+generatedBrief,
+'3\\.\\s*scene-by-scene storyboard',
+'4\\.\\s*editing'
+);
+const blocks=sceneBlocks(story);
+
+return blocks.map((b,i)=>{
+const pm=b.body.match(
+/English\s*AI\s*Image\s*Prompt\s*:\s*([\s\S]*?)(?=\n\s*(?:Visual\s*:|Camera\s*:|#{1,5}\s*Scene|$))/i
+);
+
+let prompt=pm?
+pm[1].trim().replace(/^English\s*AI\s*Image\s*Prompt\s*:\s*/i,''):'';
+
+if(!prompt){
+const lines=b.body.split('\n').filter(x=>!/^\s*(?:visual|camera)\s*:/i.test(x));
+prompt=lines.join('\n').trim().replace(/^English\s*AI\s*Image\s*Prompt\s*:\s*/i,'');
+}
+
+return{
+title:cleanTiming(b.heading)||'Scene '+(i+1),
+prompt
+};
+}).filter(x=>x.prompt);
+}
+
+/* SCENE IMAGE GENERATOR */
+function createSceneCards(){
+const area=$('scenes');
+area.innerHTML='';
+const storyScenes=getStoryboardScenes();
+
+if(!storyScenes.length){
+$('sceneStatus').textContent='Storyboard scenes/image prompts not detected. Regenerate using the exact storyboard format.';
+return;
+}
+
+$('sceneStatus').textContent=storyScenes.length+' storyboard scenes parsed. Generate individually or sequentially.';
+
+const allBtn=document.createElement('button');
+allBtn.textContent='🖼️ GENERATE ALL SCENE IMAGES';
+area.appendChild(allBtn);
+
+const allStatus=document.createElement('div');
+allStatus.className='status';
+area.appendChild(allStatus);
+
+const cards=[];
+
+storyScenes.forEach((s,i)=>{
+const card=document.createElement('div');
+card.className='scene';
+
+const h=document.createElement('h3');
+h.textContent='🎬 '+s.title;
+card.appendChild(h);
+
+const lab=document.createElement('label');
+lab.textContent='Image prompt (English)';
+card.appendChild(lab);
+
+const ta=document.createElement('textarea');
+ta.value=s.prompt;
+card.appendChild(ta);
+
+const btn=document.createElement('button');
+btn.textContent='GENERATE IMAGE 🖼️';
+card.appendChild(btn);
+
+const st=document.createElement('div');
+st.className='status';
+card.appendChild(st);
+
+const img=document.createElement('img');
+img.style.display='none';
+card.appendChild(img);
+
+const dl=document.createElement('a');
+dl.className='download-link';
+dl.textContent='⬇️ DOWNLOAD IMAGE';
+dl.style.display='none';
+card.appendChild(dl);
+
+area.appendChild(card);
+
+async function gen(){
+const prompt=ta.value.trim();
+if(!prompt){
+st.textContent='Prompt is empty.';
+return;
+}
+
+btn.disabled=true;
+btn.textContent='GENERATING IMAGE...';
+st.textContent='Creating '+s.title+' image...';
+img.style.display='none';
+dl.style.display='none';
+
+try{
+const r=await fetch('/api/generate-image',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({prompt,format:$('format').value})
+});
+
+const d=await r.json();
+if(!r.ok)throw new Error(d.error||'Image generation failed');
+
+img.src=d.image;
+img.style.display='block';
+
+dl.href='#';
+dl.onclick=(ev)=>{
+ev.preventDefault();
+saveMedia(
+d.image,
+'NILVEX_'+s.title.replace(/[^a-z0-9]/gi,'_')+'.png',
+'image'
+);
+};
+
+dl.style.display='block';
+st.textContent='Image generated successfully ✅';
+
+}catch(e){
+st.textContent='Image error: '+e.message;
+}finally{
+btn.disabled=false;
+btn.textContent='GENERATE IMAGE 🖼️';
+}
+}
+
+btn.onclick=gen;
+cards.push({gen,st});
+});
+
+allBtn.onclick=async()=>{
+allBtn.disabled=true;
+let ok=0;
+
+for(let i=0;i<cards.length;i++){
+allStatus.textContent='Generating image '+(i+1)+' of '+cards.length+'...';
+await cards[i].gen();
+if(cards[i].st.textContent.includes('successfully'))ok++;
+}
+
+allStatus.textContent=ok+' / '+cards.length+' scene images generated.';
+allBtn.disabled=false;
+};
+}
+
+/* SCENE-WISE VOICEOVER */
+function createVoiceoverUI(){
+const area=$('voiceover');
+area.innerHTML='';
+
+const scenes=getDialogueScenes();
+
+const main=document.createElement('div');
+main.className='card';
+
+const h=document.createElement('h2');
+h.textContent='🎙️ Scene-wise Voiceover Studio';
+main.appendChild(h);
+
+const p=document.createElement('p');
+p.textContent='Dialogue-only text. Timing and storyboard notes are excluded. Select voice/style and generate scene by scene.';
+main.appendChild(p);
+
+const all=document.createElement('button');
+all.textContent='⚡ GENERATE ALL SCENE VOICES';
+main.appendChild(all);
+
+const allStatus=document.createElement('div');
+allStatus.className='status';
+main.appendChild(allStatus);
+
+const wrap=document.createElement('div');
+main.appendChild(wrap);
+area.appendChild(main);
+
+if(!scenes.length){
+allStatus.textContent='Could not parse spoken scenes. Check the Spoken Script section format.';
+all.disabled=true;
+return;
+}
+
+const cards=[];
+
+scenes.forEach((s,i)=>{
+const card=document.createElement('div');
+card.className='scene';
+
+const title=document.createElement('h3');
+title.textContent='🎙️ '+s.title;
+card.appendChild(title);
+
+const lab=document.createElement('label');
+lab.textContent='Spoken Dialogue';
+card.appendChild(lab);
+
+const ta=document.createElement('textarea');
+ta.value=s.dialogue;
+card.appendChild(ta);
+
+const vl=document.createElement('label');
+vl.textContent='Voice';
+card.appendChild(vl);
+
+const voice=document.createElement('select');
+
+[
+['coral','Coral – Female'],
+['alloy','Alloy – Neutral'],
+['ash','Ash'],
+['onyx','Onyx – Deep'],
+['nova','Nova'],
+['shimmer','Shimmer'],
+['echo','Echo'],
+['fable','Fable'],
+['sage','Sage'],
+['verse','Verse'],
+['cedar','Cedar'],
+['marin','Marin']
+].forEach(x=>{
+const o=document.createElement('option');
+o.value=x[0];
+o.textContent=x[1];
+voice.appendChild(o);
+});
+
+card.appendChild(voice);
+
+const sl=document.createElement('label');
+sl.textContent='Delivery Style';
+card.appendChild(sl);
+
+const style=document.createElement('select');
+
+[
+['cinematic','Cinematic'],
+['energetic','Energetic'],
+['news','News / Professional'],
+['calm','Calm'],
+['conversational','Conversational'],
+['dramatic','Dramatic']
+].forEach(x=>{
+const o=document.createElement('option');
+o.value=x[0];
+o.textContent=x[1];
+style.appendChild(o);
+});
+
+card.appendChild(style);
+
+const btn=document.createElement('button');
+btn.textContent='GENERATE VOICE 🎙️';
+card.appendChild(btn);
+
+const regen=document.createElement('button');
+regen.className='secondary';
+regen.textContent='REGENERATE';
+regen.style.display='none';
+card.appendChild(regen);
+
+const st=document.createElement('div');
+st.className='status';
+card.appendChild(st);
+
+const audioArea=document.createElement('div');
+card.appendChild(audioArea);
+wrap.appendChild(card);
+
+async function gen(){
+const spoken=ta.value.trim();
+
+if(!spoken){
+st.textContent='Dialogue is empty.';
+return;
+}
+
+if(spoken.length>4096){
+st.textContent='This scene exceeds 4096 characters. Shorten it.';
+return;
+}
+
+btn.disabled=true;
+regen.disabled=true;
+st.textContent='Generating audio...';
+audioArea.innerHTML='';
+
+try{
+const r=await fetch('/api/generate-voice',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({
+text:spoken,
+voice:voice.value,
+style:style.value,
+language:$('language').value
+})
+});
+
+const d=await r.json();
+if(!r.ok)throw new Error(d.error||'Voice generation failed');
+
+const audio=document.createElement('audio');
+audio.controls=true;
+audio.src=d.audio;
+audioArea.appendChild(audio);
+
+const link=document.createElement('a');
+link.className='download-link';
+link.href='#';
+
+link.onclick=(ev)=>{
+ev.preventDefault();
+saveMedia(
+d.audio,
+'NILVEX_'+s.title.replace(/\W/g,'_')+'.mp3',
+'audio'
+);
+};
+
+link.textContent='⬇️ DOWNLOAD SCENE AUDIO';
+audioArea.appendChild(link);
+
+st.textContent='Voice generated successfully ✅';
+regen.style.display='block';
+
+}catch(e){
+st.textContent='Voice error: '+e.message;
+}finally{
+btn.disabled=false;
+regen.disabled=false;
+}
+}
+
+btn.onclick=gen;
+regen.onclick=gen;
+cards.push({gen,st});
+});
+
+all.onclick=async()=>{
+all.disabled=true;
+let ok=0;
+
+for(let i=0;i<cards.length;i++){
+allStatus.textContent='Generating scene voice '+(i+1)+' of '+cards.length+'...';
+await cards[i].gen();
+if(cards[i].st.textContent.includes('successfully'))ok++;
+}
+
+allStatus.textContent=ok+' of '+cards.length+' voices generated.';
+all.disabled=false;
+};
+}
+</script>
+</body>
+</html>
