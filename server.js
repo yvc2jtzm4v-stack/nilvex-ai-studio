@@ -1,9 +1,10 @@
+
 const express = require('express');
 const path = require('path');
 
 const app = express();
 
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '30mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const key = process.env.OPENAI_API_KEY;
@@ -48,20 +49,17 @@ function extractCitations(data) {
   for (const item of data.output || []) {
     for (const content of item.content || []) {
       for (const annotation of content.annotations || []) {
-
         if (annotation.type === 'url_citation' && annotation.url) {
           citations.push({
             title: annotation.title || annotation.url,
             url: annotation.url
           });
         }
-
       }
     }
   }
 
   const unique = [];
-
   const seen = new Set();
 
   for (const citation of citations) {
@@ -92,11 +90,7 @@ app.post('/api/research', async (req, res) => {
     });
   }
 
-  const {
-    topic,
-    language,
-    intent
-  } = req.body;
+  const { topic, language, intent } = req.body;
 
   if (!topic || typeof topic !== 'string' || topic.trim().length < 3) {
     return res.status(400).json({
@@ -105,9 +99,9 @@ app.post('/api/research', async (req, res) => {
   }
 
   const researchPrompt = `
-You are a professional researcher and fact-checker.
+You are a professional researcher, fact-checker and content researcher.
 
-Research the following topic using web search.
+Research this topic using web search.
 
 TOPIC:
 ${topic.trim()}
@@ -121,17 +115,20 @@ ${language || 'English'}
 RESEARCH RULES:
 
 1. Search for reliable and relevant sources.
-2. Prioritize official websites, primary sources, credible news organizations,
+2. Prioritize official websites, primary sources, credible news,
    research papers and direct documentation.
-3. Verify important facts by comparing multiple sources when possible.
-4. Clearly distinguish confirmed facts from opinions, allegations,
-   estimates and unverified claims.
-5. If sources disagree, explain the disagreement.
-6. Never invent facts, statistics, quotes, dates, specifications or sources.
-7. Mention when information is unavailable or cannot be verified.
+3. Verify important claims using multiple sources where possible.
+4. Clearly distinguish facts, opinions, allegations, estimates
+   and unverified claims.
+5. Explain disagreements between sources.
+6. Never invent facts, statistics, quotations, dates,
+   specifications or sources.
+7. Mention when information cannot be verified.
 8. For current information, mention relevant dates.
 9. Avoid generic filler.
 10. Make the research useful for creating a video.
+11. Preserve exact technical specifications and important details.
+12. Do not blindly accept claims from the topic itself.
 
 OUTPUT FORMAT:
 
@@ -146,16 +143,17 @@ List important verified information.
 For every important fact:
 - Fact
 - Context
-- Source / evidence
+- Evidence/source
 
 # IMPORTANT DETAILS
 
-Include specific figures, dates, events, specifications or examples
-only when supported by sources.
+Include figures, dates, specifications and examples only
+when supported by sources.
 
 # DIFFERENT VIEWPOINTS
 
-Explain relevant opposing viewpoints, controversies or disagreements.
+Explain relevant opposing viewpoints, controversies
+or disagreements.
 
 # WHAT IS NOT VERIFIED
 
@@ -186,11 +184,7 @@ Do not present speculation as fact.
       },
       body: JSON.stringify({
         model,
-        tools: [
-          {
-            type: 'web_search'
-          }
-        ],
+        tools: [{ type: 'web_search' }],
         input: researchPrompt
       })
     });
@@ -206,17 +200,14 @@ Do not present speculation as fact.
     }
 
     let result = extractResponseText(d);
-
     const citations = extractCitations(d);
 
     if (citations.length) {
-
       result += '\n\n# SOURCE LINKS\n\n';
 
       citations.forEach((source, index) => {
         result += `${index + 1}. ${source.title}\n${source.url}\n\n`;
       });
-
     }
 
     if (!result.trim()) {
@@ -281,7 +272,7 @@ app.post('/api/generate', async (req, res) => {
 
   const prompt = `
 You are a professional content strategist, scriptwriter,
-storyboard director, fact-checker and AI content production assistant.
+storyboard director, fact-checker and AI content producer.
 
 Create a professional, production-ready content brief.
 
@@ -301,32 +292,29 @@ ADDITIONAL INSTRUCTIONS:
 ${extra || 'None'}
 
 RESEARCH PROVIDED:
-${research || 'No research has been provided. Use your existing knowledge carefully and do not invent current facts.'}
+${research || 'No research provided. Do not invent current facts.'}
 
-CONTENT INTENT RULES:
-
-The Creator Intent MUST influence the script.
+CREATOR INTENT RULES:
 
 Neutral / Balanced Explainer:
 Present information objectively and fairly.
 
 Positive / Praise:
-Highlight strengths and positive aspects.
-Do not fabricate praise or claims.
+Highlight genuine strengths. Do not fabricate praise.
 
 Critical Analysis:
 Analyze weaknesses, limitations, concerns and evidence.
 Avoid unsupported accusations.
 
 Comparison:
-Compare relevant options using clear and fair criteria.
+Compare using clear and fair criteria.
 
 Viral / Hype:
-Use a powerful hook, curiosity and high engagement.
+Use a powerful hook and curiosity.
 Do not exaggerate facts or make false claims.
 
 Sales Promotion:
-Use persuasive marketing language and a strong CTA.
+Use persuasive marketing language and CTA.
 Never invent prices, offers, specifications or guarantees.
 
 News Explainer:
@@ -334,45 +322,49 @@ Explain the event clearly, accurately and in context.
 
 Documentary / Investigative:
 Use evidence, chronology, context and unanswered questions.
-Clearly separate allegations from verified facts.
+Separate allegations from verified facts.
 
 Emotional Storytelling:
 Build an emotional narrative without inventing real events.
 
 Personal Opinion:
-Use a clear opinion-based perspective while separating facts from opinions.
+Use a clear opinion-based perspective while separating
+facts from opinions.
 
 Educational:
 Explain the topic in an easy-to-understand way.
 
 FACTUAL ACCURACY:
 
-- Prioritize the supplied research.
-- Do not invent facts, statistics, quotations, specifications,
-  product details, news events or claims.
-- If a fact is supported by supplied research, use it accurately.
-- If a claim is uncertain, clearly mark it as unverified.
+- Prioritize supplied research.
+- Do not invent facts, statistics, quotations,
+  specifications, product details, events or claims.
+- Use researched facts accurately.
+- Clearly mark uncertain claims.
 - Never invent source names or citations.
-- If research contains source links, preserve relevant links
-  in the final content where useful.
+- Preserve relevant research links where useful.
 - Avoid generic filler.
-- Make the content specific to the topic.
+- Be specific to the topic.
 
 LANGUAGE QUALITY:
 
 - Spoken dialogue must use the selected language.
 - For Marathi, use natural conversational Marathi.
-- Marathi should sound like a real Marathi creator speaking.
-- Avoid stiff textbook Marathi and unnecessary English.
-- Use English technical terms only when they sound natural.
-- Use natural sentence length and spoken rhythm.
+- Marathi must sound like a real Marathi creator speaking.
+- Avoid stiff textbook Marathi.
+- Avoid unnecessary English.
+- Use English technical terms only when natural.
+- Use natural spoken rhythm and sentence length.
 - Avoid repetitive words and filler.
 - Dialogue must be easy for AI voice generation.
-- Write numbers in a pronunciation-friendly way where appropriate.
+- Write numbers in pronunciation-friendly words where useful.
+- Avoid unnatural transliteration.
+- For Hindi, use natural conversational Indian Hindi.
+- For Hinglish, use natural Indian conversational Hinglish.
 
-Visual prompts must be written in English.
+Visual prompts MUST be written in English.
 
-OUTPUT FORMAT — FOLLOW EXACTLY:
+OUTPUT FORMAT:
 
 # 1. CONTENT STRATEGY
 
@@ -385,85 +377,73 @@ Creator intent:
 
 # 2. SPOKEN SCRIPT
 
-Write ONLY the actual words that will be spoken.
+Write ONLY actual spoken words.
 
-Divide the script into separate scenes.
+Divide into separate scenes.
 
-Use this exact heading format:
+Use this format:
 
 ### Scene 1 | 0-5 sec
 
 Dialogue:
-Only the words spoken.
+Only spoken words.
 
 ### Scene 2 | 5-10 sec
 
 Dialogue:
-Only the words spoken.
+Only spoken words.
 
-### Scene 3 | 10-15 sec
-
-Dialogue:
-Only the words spoken.
-
-Continue for all scenes required by the total video duration.
+Continue for all scenes.
 
 SPOKEN SCRIPT RULES:
 
-- Dialogue must be separated scene by scene.
-- Each scene must have its own time range.
+- Every scene has a number and time range.
 - Only spoken words belong under Dialogue.
-- Never put camera instructions inside Dialogue.
-- Never put visual descriptions inside Dialogue.
-- Never put editing notes inside Dialogue.
-- Never include sound effects, captions, hashtags or production notes.
-- Do not write labels such as "Narrator:", "Voiceover:"
-  or "Visual:" inside spoken text unless genuinely spoken.
-- Dialogue must sound natural when read aloud.
-- Avoid unnecessary filler and repetitive lines.
-- Use appropriate pacing for the selected duration.
-- Every scene should contain meaningful spoken content.
-- Do not make scenes unnecessarily long.
-- Ensure the complete spoken script fits the requested duration.
+- No camera instructions in Dialogue.
+- No visual descriptions in Dialogue.
+- No editing notes in Dialogue.
+- No sound effects, captions or production notes.
+- Do not include narrator labels unless spoken.
+- Natural delivery.
+- Avoid filler and repetition.
+- Appropriate pacing for duration.
+- Meaningful dialogue in every scene.
+- Entire script must fit the requested duration.
 
 # 3. SCENE-BY-SCENE STORYBOARD
 
-Create one storyboard entry for every spoken scene.
+Create one storyboard for EVERY spoken scene.
 
-Storyboard scenes must match the spoken script scene numbers
-and timings exactly.
+Scene numbers and timings must match exactly.
 
 ### Scene 1 | 0-5 sec
 
 Visual:
-Describe exactly what should appear on screen.
+Describe exactly what appears on screen.
 
 Camera:
-Camera angle, movement and framing.
+Angle, movement and framing.
 
 English AI Image Prompt:
-Write a detailed image-generation prompt in English.
-Describe subject, environment, lighting, composition, mood,
-camera perspective and visual realism.
-
-### Scene 2 | 5-10 sec
-
-Visual:
-Camera:
-English AI Image Prompt:
+Write a detailed standalone image-generation prompt in English.
+Include subject, environment, lighting, composition,
+mood, camera perspective and realism.
 
 Continue for every scene.
 
 STORYBOARD RULES:
 
-- One storyboard entry per spoken scene.
+- One storyboard per spoken scene.
 - Same scene number and timing.
-- Image prompts must be usable independently.
-- Do not combine multiple scenes into one image prompt.
-- Avoid vague visual prompts.
-- Maintain visual continuity when relevant.
-- For product videos, use the exact product identity provided.
-- Never invent or substitute a different product.
+- Prompts must be usable independently.
+- Never combine multiple scenes into one prompt.
+- Avoid vague prompts.
+- Maintain visual continuity.
+- For product videos, use exact product identity.
+- Never invent or substitute another product.
+- Do not put readable text into images unless specifically needed.
+- For graphics containing text, describe text separately
+  as an editing overlay rather than relying on image AI.
 
 # 4. EDITING & SOUND DESIGN
 
@@ -497,12 +477,12 @@ FINAL QUALITY CHECK:
 - Spoken script is scene-wise.
 - Dialogue contains spoken words only.
 - Storyboard is separate.
-- Every spoken scene has a matching storyboard scene.
+- Every spoken scene has a matching storyboard.
 - Timings are consistent.
 - Visual prompts are in English.
 - No fabricated facts.
 - Creator intent is followed.
-- Output is easy to copy, edit and use for scene-wise voice generation.
+- Output is easy to copy and use for scene-wise voice generation.
 `;
 
   try {
@@ -522,13 +502,11 @@ FINAL QUALITY CHECK:
     const d = await r.json();
 
     if (!r.ok) {
-
       console.error('Content API error:', d);
 
       return res.status(r.status).json({
         error: d.error?.message || 'AI API error.'
       });
-
     }
 
     const result = extractResponseText(d);
@@ -588,9 +566,17 @@ app.post('/api/generate-image', async (req, res) => {
     });
   }
 
-  const size = format === 'YouTube Video (16:9)'
+  const isLandscape = format === 'YouTube Video (16:9)';
+
+  const size = isLandscape
     ? '1536x1024'
     : '1024x1536';
+
+  const formatInstructions = isLandscape
+    ? 'Create a landscape composition suitable for a 16:9 video frame. Keep the main subject centered with safe margins.'
+    : 'Create a vertical portrait composition suitable for a 9:16 short video. Keep the main subject centered and avoid important elements near the edges.';
+
+  const finalPrompt = `${prompt}\n\n${formatInstructions}`;
 
   try {
 
@@ -602,7 +588,7 @@ app.post('/api/generate-image', async (req, res) => {
       },
       body: JSON.stringify({
         model: 'gpt-image-2.5-flare',
-        prompt,
+        prompt: finalPrompt,
         size,
         quality: 'medium',
         n: 1
@@ -612,13 +598,11 @@ app.post('/api/generate-image', async (req, res) => {
     const d = await r.json();
 
     if (!r.ok) {
-
       console.error('Image API error:', d);
 
       return res.status(r.status).json({
         error: d.error?.message || 'Image generation failed.'
       });
-
     }
 
     const image = d.data?.[0]?.b64_json;
@@ -630,7 +614,9 @@ app.post('/api/generate-image', async (req, res) => {
     }
 
     res.json({
-      image: 'data:image/png;base64,' + image
+      image: 'data:image/png;base64,' + image,
+      format: 'png',
+      size
     });
 
   } catch (e) {
@@ -663,7 +649,7 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  const { text, voice, style } = req.body;
+  const { text, voice, style, language } = req.body;
 
   const allowedVoices = [
     'alloy',
@@ -699,13 +685,58 @@ app.post('/api/generate-voice', async (req, res) => {
     ? voice
     : 'coral';
 
+  const selectedLanguage = language || 'Marathi';
+
+  /* LANGUAGE-SPECIFIC DELIVERY */
+
+  const languageInstructions = {
+
+    Marathi: `
+Speak fluent, natural Marathi as a Marathi-speaking person from Maharashtra.
+Use a natural Maharashtra/Indian Marathi accent.
+Pronounce Marathi words naturally and clearly.
+Use authentic Marathi conversational rhythm and intonation.
+Do not sound like a foreign speaker trying to pronounce Marathi.
+Do not use an American, British or other foreign accent.
+Keep the delivery conversational and native-sounding.
+English technical words that appear in Marathi sentences should
+be pronounced naturally as commonly spoken by Indian tech creators.
+Do not translate or alter the supplied words.
+`,
+
+    Hindi: `
+Speak fluent, natural Hindi with a native Indian Hindi accent.
+Use natural Indian pronunciation, rhythm and intonation.
+Do not sound like a foreign speaker.
+Avoid American or British accent characteristics.
+Speak conversationally, clearly and naturally.
+Pronounce English technical terms naturally within Hindi sentences.
+Do not translate or alter the supplied words.
+`,
+
+    Hinglish: `
+Speak natural Indian Hinglish, as an Indian content creator would.
+Use an authentic Indian accent and conversational rhythm.
+Switch naturally between Hindi and English.
+Avoid foreign accent characteristics.
+Do not translate or alter the supplied words.
+`,
+
+    English: `
+Speak clear, natural Indian English.
+Use natural Indian pronunciation and conversational rhythm.
+Avoid exaggerated accents or robotic delivery.
+Do not translate or alter the supplied words.
+`
+  };
+
   const styles = {
 
     cinematic:
-      'Speak with cinematic storytelling, natural pauses, emotional depth and a confident tone. Pronounce words clearly.',
+      'Use cinematic storytelling, natural pauses, emotional depth and confident delivery.',
 
     energetic:
-      'Speak energetically, engagingly and clearly, like a social media creator. Maintain natural pronunciation.',
+      'Speak energetically and engagingly like a social media creator. Maintain clear pronunciation.',
 
     news:
       'Speak like a professional news presenter: clear, serious, neutral and authoritative.',
@@ -721,7 +752,27 @@ app.post('/api/generate-voice', async (req, res) => {
 
   };
 
-  const instructions = styles[style] || styles.conversational;
+  const styleInstructions = styles[style] || styles.conversational;
+  const languageInstruction =
+    languageInstructions[selectedLanguage] ||
+    languageInstructions.Marathi;
+
+  const instructions = `
+${languageInstruction}
+
+VOICE DELIVERY:
+${styleInstructions}
+
+IMPORTANT:
+- Speak ONLY the provided text.
+- Do not add extra words.
+- Do not omit any words.
+- Do not translate the text.
+- Maintain natural pauses at punctuation.
+- Pronounce numbers and abbreviations as naturally as possible
+  in the selected language.
+- Keep the voice clear, human and natural.
+`;
 
   try {
 
@@ -763,7 +814,8 @@ app.post('/api/generate-voice', async (req, res) => {
 
     res.json({
       audio: 'data:audio/mpeg;base64,' + audioBase64,
-      voice: selectedVoice
+      voice: selectedVoice,
+      language: selectedLanguage
     });
 
   } catch (e) {
@@ -783,12 +835,10 @@ app.post('/api/generate-voice', async (req, res) => {
 ================================ */
 
 app.get('/api/health', (req, res) => {
-
   res.json({
     ok: true,
     configured: !!key
   });
-
 });
 
 /* ================================
