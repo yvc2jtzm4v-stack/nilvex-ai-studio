@@ -1,8 +1,8 @@
-
 const express = require('express');
 const path = require('path');
 
 const app = express();
+
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -10,8 +10,11 @@ const key = process.env.OPENAI_API_KEY;
 const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
 
 const hits = new Map();
+const researchHits = new Map();
 const imageHits = new Map();
 const voiceHits = new Map();
+
+/* RATE LIMIT */
 
 function rateLimit(map, ip, limit) {
   const now = Date.now();
@@ -21,11 +24,231 @@ function rateLimit(map, ip, limit) {
 
   recent.push(now);
   map.set(ip, recent);
+
   return true;
 }
 
-// CONTENT GENERATION
+/* RESPONSE TEXT EXTRACTION */
+
+function extractResponseText(data) {
+  if (data.output_text) return data.output_text;
+
+  return (data.output || [])
+    .flatMap(item => item.content || [])
+    .filter(item => item.type === 'output_text')
+    .map(item => item.text || '')
+    .join('\n');
+}
+
+/* EXTRACT WEB CITATIONS */
+
+function extractCitations(data) {
+  const citations = [];
+
+  for (const item of data.output || []) {
+    for (const content of item.content || []) {
+      for (const annotation of content.annotations || []) {
+
+        if (annotation.type === 'url_citation' && annotation.url) {
+          citations.push({
+            title: annotation.title || annotation.url,
+            url: annotation.url
+          });
+        }
+
+      }
+    }
+  }
+
+  const unique = [];
+
+  const seen = new Set();
+
+  for (const citation of citations) {
+    if (!seen.has(citation.url)) {
+      seen.add(citation.url);
+      unique.push(citation);
+    }
+  }
+
+  return unique;
+}
+
+/* ================================
+   DEEP RESEARCH / WEB SEARCH
+================================ */
+
+app.post('/api/research', async (req, res) => {
+
+  if (!rateLimit(researchHits, req.ip, 5)) {
+    return res.status(429).json({
+      error: 'Research limit reached. Please wait a minute.'
+    });
+  }
+
+  if (!key) {
+    return res.status(503).json({
+      error: 'API key is not configured.'
+    });
+  }
+
+  const {
+    topic,
+    language,
+    intent
+  } = req.body;
+
+  if (!topic || typeof topic !== 'string' || topic.trim().length < 3) {
+    return res.status(400).json({
+      error: 'Enter a valid research topic.'
+    });
+  }
+
+  const researchPrompt = `
+You are a professional researcher and fact-checker.
+
+Research the following topic using web search.
+
+TOPIC:
+${topic.trim()}
+
+RESEARCH PURPOSE:
+${intent || 'Neutral / Balanced Explainer'}
+
+OUTPUT LANGUAGE:
+${language || 'English'}
+
+RESEARCH RULES:
+
+1. Search for reliable and relevant sources.
+2. Prioritize official websites, primary sources, credible news organizations,
+   research papers and direct documentation.
+3. Verify important facts by comparing multiple sources when possible.
+4. Clearly distinguish confirmed facts from opinions, allegations,
+   estimates and unverified claims.
+5. If sources disagree, explain the disagreement.
+6. Never invent facts, statistics, quotes, dates, specifications or sources.
+7. Mention when information is unavailable or cannot be verified.
+8. For current information, mention relevant dates.
+9. Avoid generic filler.
+10. Make the research useful for creating a video.
+
+OUTPUT FORMAT:
+
+# RESEARCH SUMMARY
+
+Explain the topic clearly.
+
+# VERIFIED FACTS
+
+List important verified information.
+
+For every important fact:
+- Fact
+- Context
+- Source / evidence
+
+# IMPORTANT DETAILS
+
+Include specific figures, dates, events, specifications or examples
+only when supported by sources.
+
+# DIFFERENT VIEWPOINTS
+
+Explain relevant opposing viewpoints, controversies or disagreements.
+
+# WHAT IS NOT VERIFIED
+
+Mention claims that could not be reliably verified.
+
+# VIDEO CONTENT ANGLES
+
+Suggest useful angles for:
+- Neutral explainer
+- Positive angle
+- Critical angle
+- Viral storytelling angle
+
+# SOURCES
+
+Include clickable source links wherever possible.
+
+Do not present speculation as fact.
+`;
+
+  try {
+
+    const r = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + key,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model,
+        tools: [
+          {
+            type: 'web_search'
+          }
+        ],
+        input: researchPrompt
+      })
+    });
+
+    const d = await r.json();
+
+    if (!r.ok) {
+      console.error('Research API error:', d);
+
+      return res.status(r.status).json({
+        error: d.error?.message || 'Research API error.'
+      });
+    }
+
+    let result = extractResponseText(d);
+
+    const citations = extractCitations(d);
+
+    if (citations.length) {
+
+      result += '\n\n# SOURCE LINKS\n\n';
+
+      citations.forEach((source, index) => {
+        result += `${index + 1}. ${source.title}\n${source.url}\n\n`;
+      });
+
+    }
+
+    if (!result.trim()) {
+      return res.status(500).json({
+        error: 'Research returned an empty response.'
+      });
+    }
+
+    res.json({
+      result,
+      citations,
+      model
+    });
+
+  } catch (e) {
+
+    console.error('Research error:', e.message);
+
+    res.status(500).json({
+      error: 'Research service connection failed.'
+    });
+
+  }
+
+});
+
+/* ================================
+   CONTENT GENERATION
+================================ */
+
 app.post('/api/generate', async (req, res) => {
+
   if (!rateLimit(hits, req.ip, 8)) {
     return res.status(429).json({
       error: 'Too many requests. Wait a minute.'
@@ -45,7 +268,9 @@ app.post('/api/generate', async (req, res) => {
     style,
     duration,
     audience,
-    extra
+    extra,
+    intent,
+    research
   } = req.body;
 
   if (!topic || typeof topic !== 'string' || topic.trim().length < 3) {
@@ -56,7 +281,7 @@ app.post('/api/generate', async (req, res) => {
 
   const prompt = `
 You are a professional content strategist, scriptwriter,
-storyboard director and AI content production assistant.
+storyboard director, fact-checker and AI content production assistant.
 
 Create a professional, production-ready content brief.
 
@@ -68,15 +293,84 @@ Language: ${language || 'English'}
 Style: ${style || 'Engaging'}
 Duration: ${duration || '60 seconds'}
 Audience: ${audience || 'General audience'}
-Additional instructions: ${extra || 'None'}
 
-IMPORTANT:
-Follow the requested language for all spoken dialogue.
+CREATOR INTENT:
+${intent || 'Neutral / Balanced Explainer'}
+
+ADDITIONAL INSTRUCTIONS:
+${extra || 'None'}
+
+RESEARCH PROVIDED:
+${research || 'No research has been provided. Use your existing knowledge carefully and do not invent current facts.'}
+
+CONTENT INTENT RULES:
+
+The Creator Intent MUST influence the script.
+
+Neutral / Balanced Explainer:
+Present information objectively and fairly.
+
+Positive / Praise:
+Highlight strengths and positive aspects.
+Do not fabricate praise or claims.
+
+Critical Analysis:
+Analyze weaknesses, limitations, concerns and evidence.
+Avoid unsupported accusations.
+
+Comparison:
+Compare relevant options using clear and fair criteria.
+
+Viral / Hype:
+Use a powerful hook, curiosity and high engagement.
+Do not exaggerate facts or make false claims.
+
+Sales Promotion:
+Use persuasive marketing language and a strong CTA.
+Never invent prices, offers, specifications or guarantees.
+
+News Explainer:
+Explain the event clearly, accurately and in context.
+
+Documentary / Investigative:
+Use evidence, chronology, context and unanswered questions.
+Clearly separate allegations from verified facts.
+
+Emotional Storytelling:
+Build an emotional narrative without inventing real events.
+
+Personal Opinion:
+Use a clear opinion-based perspective while separating facts from opinions.
+
+Educational:
+Explain the topic in an easy-to-understand way.
+
+FACTUAL ACCURACY:
+
+- Prioritize the supplied research.
+- Do not invent facts, statistics, quotations, specifications,
+  product details, news events or claims.
+- If a fact is supported by supplied research, use it accurately.
+- If a claim is uncertain, clearly mark it as unverified.
+- Never invent source names or citations.
+- If research contains source links, preserve relevant links
+  in the final content where useful.
+- Avoid generic filler.
+- Make the content specific to the topic.
+
+LANGUAGE QUALITY:
+
+- Spoken dialogue must use the selected language.
+- For Marathi, use natural conversational Marathi.
+- Marathi should sound like a real Marathi creator speaking.
+- Avoid stiff textbook Marathi and unnecessary English.
+- Use English technical terms only when they sound natural.
+- Use natural sentence length and spoken rhythm.
+- Avoid repetitive words and filler.
+- Dialogue must be easy for AI voice generation.
+- Write numbers in a pronunciation-friendly way where appropriate.
+
 Visual prompts must be written in English.
-Keep the content suitable for the requested format and duration.
-Do not invent facts, statistics, quotations, product specifications,
-news events or claims.
-If factual information is uncertain, clearly mark it as requiring verification.
 
 OUTPUT FORMAT — FOLLOW EXACTLY:
 
@@ -87,6 +381,7 @@ Target audience:
 Core message:
 Emotional approach:
 Hook strategy:
+Creator intent:
 
 # 2. SPOKEN SCRIPT
 
@@ -97,20 +392,23 @@ Divide the script into separate scenes.
 Use this exact heading format:
 
 ### Scene 1 | 0-5 sec
+
 Dialogue:
-[Only the words spoken by the narrator/character]
+Only the words spoken.
 
 ### Scene 2 | 5-10 sec
+
 Dialogue:
-[Only the words spoken]
+Only the words spoken.
 
 ### Scene 3 | 10-15 sec
+
 Dialogue:
-[Only the words spoken]
+Only the words spoken.
 
 Continue for all scenes required by the total video duration.
 
-RULES FOR SPOKEN SCRIPT:
+SPOKEN SCRIPT RULES:
 
 - Dialogue must be separated scene by scene.
 - Each scene must have its own time range.
@@ -118,8 +416,9 @@ RULES FOR SPOKEN SCRIPT:
 - Never put camera instructions inside Dialogue.
 - Never put visual descriptions inside Dialogue.
 - Never put editing notes inside Dialogue.
-- Never include sound effects, captions, hashtags or production notes in Dialogue.
-- Do not write labels such as "Narrator:", "Voiceover:" or "Visual:" inside the spoken text unless they are genuinely spoken.
+- Never include sound effects, captions, hashtags or production notes.
+- Do not write labels such as "Narrator:", "Voiceover:"
+  or "Visual:" inside spoken text unless genuinely spoken.
 - Dialogue must sound natural when read aloud.
 - Avoid unnecessary filler and repetitive lines.
 - Use appropriate pacing for the selected duration.
@@ -130,6 +429,9 @@ RULES FOR SPOKEN SCRIPT:
 # 3. SCENE-BY-SCENE STORYBOARD
 
 Create one storyboard entry for every spoken scene.
+
+Storyboard scenes must match the spoken script scene numbers
+and timings exactly.
 
 ### Scene 1 | 0-5 sec
 
@@ -152,9 +454,16 @@ English AI Image Prompt:
 
 Continue for every scene.
 
-IMPORTANT:
-Storyboard scenes must match the spoken script scene numbers
-and timings exactly.
+STORYBOARD RULES:
+
+- One storyboard entry per spoken scene.
+- Same scene number and timing.
+- Image prompts must be usable independently.
+- Do not combine multiple scenes into one image prompt.
+- Avoid vague visual prompts.
+- Maintain visual continuity when relevant.
+- For product videos, use the exact product identity provided.
+- Never invent or substitute a different product.
 
 # 4. EDITING & SOUND DESIGN
 
@@ -192,10 +501,12 @@ FINAL QUALITY CHECK:
 - Timings are consistent.
 - Visual prompts are in English.
 - No fabricated facts.
+- Creator intent is followed.
 - Output is easy to copy, edit and use for scene-wise voice generation.
 `;
 
   try {
+
     const r = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
@@ -211,16 +522,16 @@ FINAL QUALITY CHECK:
     const d = await r.json();
 
     if (!r.ok) {
+
+      console.error('Content API error:', d);
+
       return res.status(r.status).json({
-        error: d.error?.message || 'AI API error'
+        error: d.error?.message || 'AI API error.'
       });
+
     }
 
-    const result = (d.output || [])
-      .flatMap(x => x.content || [])
-      .filter(x => x.type === 'output_text')
-      .map(x => x.text)
-      .join('\n');
+    const result = extractResponseText(d);
 
     if (!result) {
       return res.status(500).json({
@@ -234,16 +545,23 @@ FINAL QUALITY CHECK:
     });
 
   } catch (e) {
+
     console.error('Content generation error:', e.message);
 
     res.status(500).json({
       error: 'AI service connection failed.'
     });
+
   }
+
 });
 
-// IMAGE GENERATION
+/* ================================
+   IMAGE GENERATION
+================================ */
+
 app.post('/api/generate-image', async (req, res) => {
+
   if (!rateLimit(imageHits, req.ip, 3)) {
     return res.status(429).json({
       error: 'Image limit reached. Wait a minute.'
@@ -275,6 +593,7 @@ app.post('/api/generate-image', async (req, res) => {
     : '1024x1536';
 
   try {
+
     const r = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: {
@@ -293,9 +612,13 @@ app.post('/api/generate-image', async (req, res) => {
     const d = await r.json();
 
     if (!r.ok) {
+
+      console.error('Image API error:', d);
+
       return res.status(r.status).json({
         error: d.error?.message || 'Image generation failed.'
       });
+
     }
 
     const image = d.data?.[0]?.b64_json;
@@ -311,18 +634,23 @@ app.post('/api/generate-image', async (req, res) => {
     });
 
   } catch (e) {
+
     console.error('Image generation error:', e.message);
 
     res.status(500).json({
       error: 'Image generation connection failed.'
     });
+
   }
+
 });
 
-// AI VOICEOVER
+/* ================================
+   AI VOICEOVER
+================================ */
+
 app.post('/api/generate-voice', async (req, res) => {
-  // Increased limit to support scene-by-scene Generate All.
-  // Still protected against excessive requests.
+
   if (!rateLimit(voiceHits, req.ip, 20)) {
     return res.status(429).json({
       error: 'Voice generation limit reached. Wait a minute.'
@@ -372,11 +700,12 @@ app.post('/api/generate-voice', async (req, res) => {
     : 'coral';
 
   const styles = {
+
     cinematic:
-      'Speak with cinematic storytelling, natural pauses, emotional depth and a confident tone.',
+      'Speak with cinematic storytelling, natural pauses, emotional depth and a confident tone. Pronounce words clearly.',
 
     energetic:
-      'Speak energetically, engagingly and clearly, like a social media creator.',
+      'Speak energetically, engagingly and clearly, like a social media creator. Maintain natural pronunciation.',
 
     news:
       'Speak like a professional news presenter: clear, serious, neutral and authoritative.',
@@ -385,15 +714,17 @@ app.post('/api/generate-voice', async (req, res) => {
       'Speak calmly, warmly and naturally with a relaxed pace.',
 
     conversational:
-      'Speak naturally and conversationally, like talking to a friend.',
+      'Speak naturally and conversationally, like talking to a friend. Avoid robotic delivery.',
 
     dramatic:
       'Use dramatic emphasis, suspense and expressive storytelling without overacting.'
+
   };
 
   const instructions = styles[style] || styles.conversational;
 
   try {
+
     const r = await fetch('https://api.openai.com/v1/audio/speech', {
       method: 'POST',
       headers: {
@@ -410,6 +741,7 @@ app.post('/api/generate-voice', async (req, res) => {
     });
 
     if (!r.ok) {
+
       const errorText = await r.text();
       let message = 'Voice generation failed.';
 
@@ -423,6 +755,7 @@ app.post('/api/generate-voice', async (req, res) => {
       return res.status(r.status).json({
         error: message
       });
+
     }
 
     const audioBuffer = await r.arrayBuffer();
@@ -434,23 +767,34 @@ app.post('/api/generate-voice', async (req, res) => {
     });
 
   } catch (e) {
+
     console.error('Voice generation error:', e.message);
 
     res.status(500).json({
       error: 'Voice service connection failed.'
     });
+
   }
+
 });
 
-// HEALTH CHECK
+/* ================================
+   HEALTH CHECK
+================================ */
+
 app.get('/api/health', (req, res) => {
+
   res.json({
     ok: true,
     configured: !!key
   });
+
 });
 
-// SERVER
+/* ================================
+   SERVER
+================================ */
+
 app.listen(
   process.env.PORT || 3000,
   () => console.log('NILVEX running')
