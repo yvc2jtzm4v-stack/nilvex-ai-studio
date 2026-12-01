@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -29,7 +30,7 @@ button:disabled{opacity:.5}
 .small{font-size:12px;color:#888}
 .footer{text-align:center;color:#666;font-size:12px;margin:25px}
 audio{width:100%;margin-top:15px}
-.download-link{display:block;text-align:center;color:#a78bfa;margin-top:15px}
+.download-link{display:block;text-align:center;color:#a78bfa;margin-top:15px;padding:12px;border:1px solid #39334f;border-radius:10px;text-decoration:none;cursor:pointer}
 .research-box{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere;color:#ddd}
 </style>
 </head>
@@ -135,6 +136,119 @@ audio{width:100%;margin-top:15px}
 let generatedBrief='';
 let researchBrief='';
 
+/* COPY SUPPORT */
+
+async function copyText(text){
+
+try{
+await navigator.clipboard.writeText(text);
+alert('Copied successfully!');
+}catch(error){
+
+const temp=document.createElement('textarea');
+temp.value=text;
+temp.style.position='fixed';
+temp.style.opacity='0';
+document.body.appendChild(temp);
+temp.select();
+
+try{
+document.execCommand('copy');
+alert('Copied successfully!');
+}catch(e){
+alert('Copy failed. Please select and copy manually.');
+}
+
+temp.remove();
+}
+
+}
+
+function copyResearch(){
+copyText(researchBrief);
+}
+
+function copyResult(){
+copyText(generatedBrief);
+}
+
+/* MOBILE DOWNLOAD SUPPORT */
+
+function isIOS(){
+
+return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+(navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+
+}
+
+function dataUrlToBlob(dataUrl){
+
+const parts=dataUrl.split(',');
+const mime=(parts[0].match(/:(.*?);/)||[])[1]||'application/octet-stream';
+const binary=atob(parts[1]);
+const bytes=new Uint8Array(binary.length);
+
+for(let i=0;i<binary.length;i++){
+bytes[i]=binary.charCodeAt(i);
+}
+
+return new Blob([bytes],{type:mime});
+
+}
+
+function saveMedia(dataUrl,filename,type='image'){
+
+if(!dataUrl){
+alert('Media not available.');
+return;
+}
+
+try{
+
+const blob=dataUrlToBlob(dataUrl);
+const objectUrl=URL.createObjectURL(blob);
+
+/* iPhone / iPad Safari: open media so user can save it */
+
+if(isIOS()){
+
+const opened=window.open(objectUrl,'_blank');
+
+if(!opened){
+window.location.href=objectUrl;
+}
+
+alert(type==='image'
+?'Image opened. Tap Share → Save Image.'
+:'Audio opened. Use Share or Save to Files.');
+
+setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+return;
+
+}
+
+/* Other browsers: normal download */
+
+const a=document.createElement('a');
+a.href=objectUrl;
+a.download=filename;
+a.style.display='none';
+document.body.appendChild(a);
+a.click();
+a.remove();
+
+setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+
+}catch(error){
+
+/* Final fallback */
+
+window.open(dataUrl,'_blank');
+
+}
+
+}
+
 /* DEEP RESEARCH */
 
 async function researchTopic(){
@@ -192,11 +306,6 @@ btn.textContent='🔎 DEEP RESEARCH / WEB SEARCH';
 
 }
 
-}
-
-function copyResearch(){
-navigator.clipboard.writeText(researchBrief)
-.then(()=>alert('Research copied!'));
 }
 
 /* CONTENT GENERATION */
@@ -270,11 +379,6 @@ btn.innerText='GENERATE CONTENT 🚀';
 
 }
 
-function copyResult(){
-navigator.clipboard.writeText(generatedBrief)
-.then(()=>alert('Copied!'));
-}
-
 /* STORYBOARD EXTRACTION */
 
 function getStoryboardSection(text){
@@ -315,6 +419,22 @@ return block
 .replace(/^\s*(?:#{1,4}\s*)?scene\s*\d+\s*[:\-–.]?\s*/i,'')
 .replace(/^\s*(?:dialogue|spoken dialogue|voiceover|narration|script)\s*[:\-][\s\S]*$/im,'')
 .trim();
+
+}
+
+/* IMAGE PROMPT ENHANCEMENT */
+
+function enhanceImagePrompt(prompt){
+
+const format=document.getElementById('format').value;
+const isVertical=format.includes('9:16');
+
+const framing=isVertical
+?'VERTICAL 9:16 portrait image, full-screen mobile Reel composition, subject positioned safely inside the vertical frame.'
+:'HORIZONTAL 16:9 landscape image composition.';
+
+return prompt+
+'\n\nIMAGE GENERATION REQUIREMENTS: Create ONE single full-frame image for this scene only. No collage, no split screen, no multiple panels, no comparison grid, no storyboard sheet, no before-and-after layout, no multiple camera shots in one image, no borders. '+framing+' Photorealistic, cinematic, professional visual quality.';
 
 }
 
@@ -366,13 +486,28 @@ card.appendChild(status);
 
 const image=document.createElement('img');
 image.style.display='none';
+image.alt=title+' generated image';
 card.appendChild(image);
 
-const download=document.createElement('a');
-download.textContent='⬇️ Download Image';
-download.className='download-link';
+const download=document.createElement('button');
+download.textContent='⬇️ SAVE / OPEN IMAGE';
+download.className='secondary';
 download.style.display='none';
 card.appendChild(download);
+
+let generatedImage='';
+
+download.onclick=()=>{
+
+if(!generatedImage)return;
+
+saveMedia(
+generatedImage,
+'NILVEX_'+title.replace(/\s/g,'_')+'.png',
+'image'
+);
+
+};
 
 button.onclick=async()=>{
 
@@ -385,18 +520,23 @@ return;
 
 button.disabled=true;
 button.textContent='GENERATING IMAGE...';
-status.textContent='AI is creating your image...';
+status.textContent='AI is creating one single scene image...';
 image.style.display='none';
 download.style.display='none';
 
 try{
 
+const finalPrompt=enhanceImagePrompt(p);
+
 const response=await fetch('/api/generate-image',{
 method:'POST',
 headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
-prompt:p,
-format:document.getElementById('format').value
+prompt:finalPrompt,
+format:document.getElementById('format').value,
+aspectRatio:document.getElementById('format').value.includes('9:16')
+?'9:16':'16:9',
+scene:title
 })
 });
 
@@ -405,15 +545,21 @@ const data=await response.json();
 if(!response.ok)throw new Error(data.error||'Image generation failed');
 if(!data.image)throw new Error('Image data was not returned');
 
-image.onload=()=>status.textContent='Image generated successfully ✅';
-image.onerror=()=>status.textContent='Image generated but preview failed.';
+generatedImage=data.image;
 
-image.src=data.image;
+image.onload=()=>{
+status.textContent='Image generated successfully ✅';
+};
+
+image.onerror=()=>{
+status.textContent='Image generated but preview failed.';
+};
+
+image.src=generatedImage;
 image.style.display='block';
-
-download.href=data.image;
-download.download=title.replace(/\s/g,'_')+'.png';
 download.style.display='block';
+
+status.textContent='Image generated successfully ✅';
 
 }catch(error){
 
@@ -580,7 +726,7 @@ heading.textContent='🎙️ Scene-wise Voiceover Studio';
 main.appendChild(heading);
 
 const description=document.createElement('p');
-description.textContent='Edit each scene dialogue. Generate, listen, regenerate and download audio scene by scene.';
+description.textContent='Edit each scene dialogue. Generate, listen, regenerate and save audio scene by scene.';
 main.appendChild(description);
 
 const generateAll=document.createElement('button');
@@ -725,7 +871,11 @@ headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
 text:spokenText,
 voice:voice.value,
-style:style.value
+style:style.value,
+language:document.getElementById('language').value,
+pronunciationMode:'native_indian',
+pronunciationInstructions:
+'Speak in authentic natural Indian pronunciation. For Marathi, use a native Maharashtra Marathi accent and natural Marathi rhythm, not a foreign or American accent. For Hindi, use native Indian Hindi pronunciation. Do not imitate a foreign accent. Pronounce English technical words naturally within the Indian language sentence. Maintain conversational human-like delivery. Speak only the supplied text. Do not translate, add words, or omit words.'
 })
 });
 
@@ -740,11 +890,15 @@ audio.preload='metadata';
 audio.src=data.audio;
 audioArea.appendChild(audio);
 
-const download=document.createElement('a');
-download.href=data.audio;
-download.download='NILVEX_'+scene.title.replace(/\s+/g,'_')+'.mp3';
-download.className='download-link';
-download.textContent='⬇️ DOWNLOAD '+scene.title.toUpperCase()+' AUDIO';
+const download=document.createElement('button');
+download.className='secondary';
+download.textContent='⬇️ SAVE / OPEN AUDIO';
+download.onclick=()=>saveMedia(
+data.audio,
+'NILVEX_'+scene.title.replace(/\s+/g,'_')+'.mp3',
+'audio'
+);
+
 audioArea.appendChild(download);
 
 status.textContent='Audio generated successfully ✅';
