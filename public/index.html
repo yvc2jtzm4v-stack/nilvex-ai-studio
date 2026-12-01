@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NILVEX AI STUDIO</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#08090d;color:#fff;font-family:Arial,sans-serif}
@@ -27,10 +28,14 @@ button:disabled{opacity:.5}
 .scene img{width:100%;border-radius:10px;margin-top:12px}
 .small{font-size:12px;color:#888}
 .footer{text-align:center;color:#666;font-size:12px;margin:25px}
+audio{width:100%;margin-top:15px}
+.download-link{display:block;text-align:center;color:#a78bfa;margin-top:15px}
 </style>
 </head>
+
 <body>
 <div class="container">
+
 <div class="logo">NILVEX <span>AI STUDIO</span></div>
 <div class="sub">Your AI Content Production Studio</div>
 
@@ -49,8 +54,10 @@ button:disabled{opacity:.5}
 
 <label>Language</label>
 <select id="language">
-<option>Marathi</option><option>Hindi</option>
-<option>English</option><option>Hinglish</option>
+<option>Marathi</option>
+<option>Hindi</option>
+<option>English</option>
+<option>Hinglish</option>
 </select>
 
 <label>Content Style</label>
@@ -65,9 +72,12 @@ button:disabled{opacity:.5}
 
 <label>Video Duration</label>
 <select id="duration">
-<option>30 seconds</option><option>45 seconds</option>
-<option>60 seconds</option><option>90 seconds</option>
-<option>3-5 minutes</option><option>8-10 minutes</option>
+<option>30 seconds</option>
+<option>45 seconds</option>
+<option>60 seconds</option>
+<option>90 seconds</option>
+<option>3-5 minutes</option>
+<option>8-10 minutes</option>
 </select>
 
 <label>Target Audience</label>
@@ -82,25 +92,41 @@ button:disabled{opacity:.5}
 
 <div class="card" id="outputCard" style="display:none">
 <h2>Your Content</h2>
+
 <div id="result"></div>
+
 <button class="secondary" onclick="copyResult()">COPY CONTENT</button>
+
 <button onclick="createSceneCards()">CREATE SCENE CARDS 🎬</button>
+
 <div class="status" id="sceneStatus"></div>
+
 <div id="scenes"></div>
+
+<!-- VOICEOVER SECTION -->
+<div id="voiceover"></div>
+
 </div>
 
 <div class="footer">NILVEX AI STUDIO • AI CONTENT WORKFLOW</div>
 </div>
 
 <script>
+
 let generatedBrief='';
 
 async function generate(){
+
 const topic=document.getElementById('topic').value.trim();
-if(topic.length<3){alert('Please enter your topic');return;}
+
+if(topic.length<3){
+alert('Please enter your topic');
+return;
+}
 
 const btn=document.getElementById('generate');
 const status=document.getElementById('status');
+
 btn.disabled=true;
 btn.innerText='GENERATING...';
 status.innerText='AI is creating your content...';
@@ -116,57 +142,86 @@ extra:document.getElementById('extra').value
 };
 
 try{
+
 const response=await fetch('/api/generate',{
 method:'POST',
 headers:{'Content-Type':'application/json'},
 body:JSON.stringify(data)
 });
+
 const result=await response.json();
-if(!response.ok)throw new Error(result.error||'Something went wrong');
+
+if(!response.ok)
+throw new Error(result.error||'Something went wrong');
 
 generatedBrief=result.result;
+
 document.getElementById('result').innerText=generatedBrief;
+
 document.getElementById('outputCard').style.display='block';
+
 document.getElementById('scenes').innerHTML='';
+document.getElementById('voiceover').innerHTML='';
+
 status.innerText='Content generated successfully ✅';
+
+createVoiceoverUI();
+
 document.getElementById('outputCard').scrollIntoView({behavior:'smooth'});
+
 }catch(error){
+
 status.innerText='Error: '+error.message;
 alert(error.message);
+
 }finally{
+
 btn.disabled=false;
 btn.innerText='GENERATE CONTENT 🚀';
+
 }
 }
 
 function copyResult(){
+
 navigator.clipboard.writeText(generatedBrief)
 .then(()=>alert('Copied!'));
+
 }
 
+/* SCENE CARD GENERATOR */
+
 function createSceneCards(){
+
 const text=generatedBrief;
 const sceneArea=document.getElementById('scenes');
+
 sceneArea.innerHTML='';
 
 const chunks=text.split(/(?=scene\s*\d+\s*[:\-–.]?)/i)
 .filter(x=>/scene\s*\d+/i.test(x));
 
 if(chunks.length===0){
+
 alert('Scene headings were not detected. Try generating a brief with clear Scene 1, Scene 2 headings.');
 return;
+
 }
 
 document.getElementById('sceneStatus').innerText=
 chunks.length+' scenes detected. Edit prompts if needed, then generate each image.';
 
 chunks.forEach((chunk,index)=>{
+
 const titleMatch=chunk.match(/scene\s*\d+/i);
 const title=titleMatch?titleMatch[0]:'Scene '+(index+1);
 
 let prompt=chunk;
+
 const visualMatch=chunk.match(/(?:visual prompt|image prompt|visuals?)\s*[:\-]\s*([\s\S]*?)(?=\n(?:voice|dialogue|script|on.?screen|camera|sound|edit|scene)\s*[:\-]|\s*$)/i);
-if(visualMatch)prompt=visualMatch[1].trim();
+
+if(visualMatch)
+prompt=visualMatch[1].trim();
 
 const card=document.createElement('div');
 card.className='scene';
@@ -197,22 +252,29 @@ card.appendChild(image);
 
 const download=document.createElement('a');
 download.textContent='⬇️ Download Image';
+download.className='download-link';
 download.style.display='none';
-download.style.color='#a78bfa';
-download.style.marginTop='12px';
-download.style.display='block';
 card.appendChild(download);
 
 button.onclick=async()=>{
+
 const p=textarea.value.trim();
-if(!p){alert('Enter an image prompt');return;}
+
+if(!p){
+alert('Enter an image prompt');
+return;
+}
+
 button.disabled=true;
 button.textContent='GENERATING IMAGE...';
+
 status.textContent='AI is creating your image. This may take a little time.';
+
 image.style.display='none';
 download.style.display='none';
 
 try{
+
 const response=await fetch('/api/generate-image',{
 method:'POST',
 headers:{'Content-Type':'application/json'},
@@ -221,26 +283,180 @@ prompt:p,
 format:document.getElementById('format').value
 })
 });
+
 const data=await response.json();
-if(!response.ok)throw new Error(data.error||'Image generation failed');
+
+if(!response.ok)
+throw new Error(data.error||'Image generation failed');
 
 image.src=data.image;
 image.style.display='block';
+
 download.href=data.image;
 download.download=title.replace(/\s/g,'_')+'.png';
 download.style.display='block';
+
 status.textContent='Image generated successfully ✅';
+
 }catch(error){
+
 status.textContent='Error: '+error.message;
 alert(error.message);
+
 }finally{
+
 button.disabled=false;
 button.textContent='GENERATE IMAGE 🖼️';
+
 }
+
 };
 
 sceneArea.appendChild(card);
+
 });
+
+}
+
+/* VOICEOVER GENERATOR */
+
+function createVoiceoverUI(){
+
+const container=document.getElementById('voiceover');
+
+container.innerHTML=`
+
+<div class="card">
+
+<h2>🎙️ AI Voiceover Studio</h2>
+
+<p>Convert your generated content into AI voice.</p>
+
+<label>Voice Script</label>
+
+<textarea id="voiceScript">${generatedBrief.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</textarea>
+
+<label>AI Voice</label>
+
+<select id="voiceChoice">
+
+<option value="coral">Coral – Natural Female</option>
+<option value="alloy">Alloy – Neutral</option>
+<option value="ash">Ash – Deep Male</option>
+<option value="onyx">Onyx – Strong Male</option>
+<option value="nova">Nova – Energetic Female</option>
+<option value="shimmer">Shimmer – Soft Female</option>
+<option value="echo">Echo – Male Narrator</option>
+<option value="fable">Fable – Storytelling</option>
+
+</select>
+
+<label>Voice Style</label>
+
+<select id="voiceStyle">
+
+<option value="cinematic">Cinematic</option>
+<option value="energetic">Energetic</option>
+<option value="news">News / Professional</option>
+<option value="calm">Calm</option>
+<option value="conversational">Conversational</option>
+<option value="dramatic">Dramatic</option>
+
+</select>
+
+<button id="voiceBtn" onclick="generateVoice()">
+GENERATE AI VOICE 🎙️
+</button>
+
+<div class="status" id="voiceStatus"></div>
+
+<div id="audioContainer"></div>
+
+</div>
+
+`;
+
+}
+
+/* GENERATE VOICE */
+
+async function generateVoice(){
+
+const text=document.getElementById('voiceScript').value.trim();
+
+if(!text){
+alert('Please enter voice script');
+return;
+}
+
+const btn=document.getElementById('voiceBtn');
+const status=document.getElementById('voiceStatus');
+const audioContainer=document.getElementById('audioContainer');
+
+btn.disabled=true;
+btn.innerText='GENERATING VOICE...';
+
+status.innerText='AI is generating your voice. Please wait...';
+audioContainer.innerHTML='';
+
+try{
+
+const response=await fetch('/api/generate-voice',{
+method:'POST',
+headers:{
+'Content-Type':'application/json'
+},
+body:JSON.stringify({
+
+text:text,
+
+voice:document.getElementById('voiceChoice').value,
+
+style:document.getElementById('voiceStyle').value
+
+})
+});
+
+const data=await response.json();
+
+if(!response.ok)
+throw new Error(data.error||'Voice generation failed');
+
+const audioData=data.audio||data.audioUrl||data.result;
+
+if(!audioData)
+throw new Error('Audio data was not received from server');
+
+const audio=document.createElement('audio');
+
+audio.controls=true;
+audio.src=audioData;
+
+audioContainer.appendChild(audio);
+
+const download=document.createElement('a');
+
+download.href=audioData;
+download.download='NILVEX_Voiceover.mp3';
+download.textContent='⬇️ DOWNLOAD MP3';
+download.className='download-link';
+
+audioContainer.appendChild(download);
+
+status.innerText='Voice generated successfully ✅';
+
+}catch(error){
+
+status.innerText='Error: '+error.message;
+alert(error.message);
+
+}finally{
+
+btn.disabled=false;
+btn.innerText='GENERATE AI VOICE 🎙️';
+
+}
+
 }
 
 </script>
