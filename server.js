@@ -1,4 +1,3 @@
-
 const express = require('express');
 const path = require('path');
 
@@ -632,6 +631,161 @@ app.post('/api/generate-image', async (req, res) => {
 });
 
 /* ================================
+   MARATHI VOICE HELPERS
+================================ */
+
+/*
+Convert common years and percentages into
+Marathi speech-friendly words.
+
+This only modifies audio input.
+The original script shown in the UI remains unchanged.
+*/
+
+function prepareMarathiSpeech(text) {
+
+  let output = text;
+
+  // Marathi digit to English digit conversion for processing
+  const marathiDigits = {
+    '०': '0',
+    '१': '1',
+    '२': '2',
+    '३': '3',
+    '४': '4',
+    '५': '5',
+    '६': '6',
+    '७': '7',
+    '८': '8',
+    '९': '9'
+  };
+
+  output = output.replace(/[०-९]/g, digit => marathiDigits[digit]);
+
+  // Common years with natural Marathi pronunciation
+  const yearWords = {
+    '1947': 'एकोणीसशे सत्तेचाळीस',
+    '1950': 'एकोणीसशे पन्नास',
+    '1960': 'एकोणीसशे साठ',
+    '1961': 'एकोणीसशे एकसष्ट',
+    '1971': 'एकोणीसशे एकाहत्तर',
+    '1980': 'एकोणीसशे ऐंशी',
+    '1991': 'एकोणीसशे एक्याण्णव',
+    '2000': 'दोन हजार',
+    '2001': 'दोन हजार एक',
+    '2010': 'दोन हजार दहा',
+    '2011': 'दोन हजार अकरा',
+    '2014': 'दोन हजार चौदा',
+    '2016': 'दोन हजार सोळा',
+    '2019': 'दोन हजार एकोणीस',
+    '2020': 'दोन हजार वीस',
+    '2021': 'दोन हजार एकवीस',
+    '2022': 'दोन हजार बावीस',
+    '2023': 'दोन हजार तेवीस',
+    '2024': 'दोन हजार चोवीस',
+    '2025': 'दोन हजार पंचवीस',
+    '2026': 'दोन हजार सव्वीस',
+    '2027': 'दोन हजार सत्तावीस',
+    '2028': 'दोन हजार अठ्ठावीस',
+    '2029': 'दोन हजार एकोणतीस',
+    '2030': 'दोन हजार तीस'
+  };
+
+  // Convert common years
+  output = output.replace(/\b(19[0-9]{2}|20[0-9]{2})\b/g, year => {
+    return yearWords[year] || year;
+  });
+
+  // Common percentage values
+  const percentWords = {
+    '1': 'एक',
+    '2': 'दोन',
+    '3': 'तीन',
+    '4': 'चार',
+    '5': 'पाच',
+    '6': 'सहा',
+    '7': 'सात',
+    '8': 'आठ',
+    '9': 'नऊ',
+    '10': 'दहा',
+    '11': 'अकरा',
+    '12': 'बारा',
+    '13': 'तेरा',
+    '14': 'चौदा',
+    '15': 'पंधरा',
+    '16': 'सोळा',
+    '17': 'सतरा',
+    '18': 'अठरा',
+    '19': 'एकोणीस',
+    '20': 'वीस',
+    '21': 'एकवीस',
+    '22': 'बावीस',
+    '23': 'तेवीस',
+    '24': 'चोवीस',
+    '25': 'पंचवीस',
+    '26': 'सव्वीस',
+    '27': 'सत्तावीस',
+    '28': 'अठ्ठावीस',
+    '29': 'एकोणतीस',
+    '30': 'तीस',
+    '31': 'एकतीस',
+    '32': 'बत्तीस',
+    '33': 'तेहतीस',
+    '34': 'चौतीस',
+    '35': 'पस्तीस',
+    '36': 'छत्तीस',
+    '37': 'सदतीस',
+    '38': 'अडतीस',
+    '39': 'एकोणचाळीस',
+    '40': 'चाळीस',
+    '41': 'एक्केचाळीस',
+    '42': 'बेचाळीस',
+    '43': 'त्रेचाळीस',
+    '44': 'चव्वेचाळीस',
+    '45': 'पंचेचाळीस',
+    '46': 'सेहेचाळीस',
+    '47': 'सत्तेचाळीस',
+    '48': 'अठ्ठेचाळीस',
+    '49': 'एकोणपन्नास',
+    '50': 'पन्नास',
+    '60': 'साठ',
+    '70': 'सत्तर',
+    '80': 'ऐंशी',
+    '90': 'नव्वद',
+    '100': 'शंभर'
+  };
+
+  output = output.replace(/(\d+)\s*%/g, (match, number) => {
+    const spoken = percentWords[number] || number;
+    return `${spoken} टक्के`;
+  });
+
+  // Common numerical expressions
+  output = output.replace(/\b₹\s*(\d+)\b/g, '$1 रुपये');
+  output = output.replace(/\b(\d+)\s* रुपये\b/g, '$1 रुपये');
+
+  // Convert remaining single digits into Marathi words
+  const digitWords = {
+    '0': 'शून्य',
+    '1': 'एक',
+    '2': 'दोन',
+    '3': 'तीन',
+    '4': 'चार',
+    '5': 'पाच',
+    '6': 'सहा',
+    '7': 'सात',
+    '8': 'आठ',
+    '9': 'नऊ'
+  };
+
+  // Keep longer numbers intact unless they are common years.
+  // Single digit numbers are converted for pronunciation.
+  output = output.replace(/\b[0-9]\b/g, digit => digitWords[digit]);
+
+  return output;
+}
+
+/* ================================
    AI VOICEOVER
 ================================ */
 
@@ -681,27 +835,85 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
+  const selectedLanguage = language || 'Marathi';
+
+  /*
+  Marathi default narrator is fixed to CORAL.
+  If the frontend explicitly sends a valid voice,
+  it will still use that voice.
+  */
+
+  const languageDefaultVoices = {
+    Marathi: 'coral',
+    Hindi: 'coral',
+    Hinglish: 'coral',
+    English: 'coral'
+  };
+
   const selectedVoice = allowedVoices.includes(voice)
     ? voice
-    : 'coral';
+    : languageDefaultVoices[selectedLanguage] || 'coral';
 
-  const selectedLanguage = language || 'Marathi';
+  /*
+  Only Marathi gets speech-friendly number conversion.
+  The visible original script is not modified.
+  */
+
+  const speechText = selectedLanguage === 'Marathi'
+    ? prepareMarathiSpeech(cleanText)
+    : cleanText;
 
   /* LANGUAGE-SPECIFIC DELIVERY */
 
   const languageInstructions = {
 
     Marathi: `
-Speak fluent, natural Marathi as a Marathi-speaking person from Maharashtra.
-Use a natural Maharashtra/Indian Marathi accent.
-Pronounce Marathi words naturally and clearly.
-Use authentic Marathi conversational rhythm and intonation.
-Do not sound like a foreign speaker trying to pronounce Marathi.
-Do not use an American, British or other foreign accent.
-Keep the delivery conversational and native-sounding.
-English technical words that appear in Marathi sentences should
-be pronounced naturally as commonly spoken by Indian tech creators.
-Do not translate or alter the supplied words.
+MARATHI NATIVE VOICE INSTRUCTIONS:
+
+Speak in fluent, natural Marathi as a native Marathi speaker
+from Maharashtra.
+
+Use authentic Maharashtra Marathi pronunciation.
+The voice must sound like a Marathi-speaking Indian narrator.
+
+IMPORTANT PRONUNCIATION RULES:
+
+- Pronounce Marathi words correctly and naturally.
+- Use authentic Marathi vowel sounds.
+- Use natural Marathi consonant pronunciation.
+- Maintain proper Marathi sentence rhythm.
+- Speak with natural Marathi intonation.
+- Do not sound like Hindi being spoken with Marathi words.
+- Do not sound like a foreign speaker trying to speak Marathi.
+- Avoid American, British or foreign accent characteristics.
+- Avoid exaggerated or theatrical pronunciation.
+- Do not over-pronounce every syllable.
+- Speak smoothly like a professional Marathi YouTube narrator.
+
+ENGLISH WORDS:
+
+When English words appear inside Marathi sentences,
+pronounce them naturally as commonly spoken by Marathi creators
+in Maharashtra.
+
+Do not switch into a full English accent for English words.
+Maintain the same narrator voice and vocal identity.
+
+NUMBER PRONUNCIATION:
+
+Pronounce dates, years, percentages and numbers naturally
+in Marathi.
+
+Follow the supplied pronunciation-friendly wording.
+Do not read digits mechanically when Marathi words are provided.
+
+DELIVERY:
+
+Speak clearly and naturally.
+Use realistic conversational pauses.
+Maintain consistent pronunciation throughout.
+Do not rush Marathi sentences.
+Do not use unnatural robotic pauses.
 `,
 
     Hindi: `
@@ -753,6 +965,7 @@ Do not translate or alter the supplied words.
   };
 
   const styleInstructions = styles[style] || styles.conversational;
+
   const languageInstruction =
     languageInstructions[selectedLanguage] ||
     languageInstructions.Marathi;
@@ -760,18 +973,30 @@ Do not translate or alter the supplied words.
   const instructions = `
 ${languageInstruction}
 
-VOICE DELIVERY:
+VOICE DELIVERY STYLE:
 ${styleInstructions}
 
+VOICE CONSISTENCY:
+
+- Maintain the same voice identity.
+- Do not change vocal personality midway.
+- Maintain consistent accent.
+- Maintain consistent pitch and tone.
+- Do not randomly switch accents.
+- Do not imitate a different person.
+- Every scene should sound like the same narrator.
+
 IMPORTANT:
+
 - Speak ONLY the provided text.
 - Do not add extra words.
 - Do not omit any words.
 - Do not translate the text.
 - Maintain natural pauses at punctuation.
-- Pronounce numbers and abbreviations as naturally as possible
-  in the selected language.
+- Follow the selected language pronunciation.
 - Keep the voice clear, human and natural.
+- Avoid robotic delivery.
+- Avoid unnecessary dramatic exaggeration.
 `;
 
   try {
@@ -784,7 +1009,7 @@ IMPORTANT:
       },
       body: JSON.stringify({
         model: 'gpt-4o-mini-tts',
-        input: cleanText,
+        input: speechText,
         voice: selectedVoice,
         instructions,
         response_format: 'mp3'
