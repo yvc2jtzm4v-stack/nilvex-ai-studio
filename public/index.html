@@ -1,1 +1,247 @@
+<!DOCTYPE html>
 
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>NILVEX AI STUDIO</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#08090d;color:#fff;font-family:Arial,sans-serif}
+
+.container{max-width:700px;margin:auto;padding:22px}
+
+.logo{font-size:26px;font-weight:900;letter-spacing:2px}
+
+.logo span{color:#8b5cf6}
+
+.sub{color:#999;margin:8px 0 30px}
+
+.card{background:#14151c;border:1px solid #292a35;border-radius:18px;padding:20px}
+
+h2{margin:0 0 8px}
+
+p{color:#aaa}
+
+label{display:block;margin:18px 0 8px;font-size:14px;color:#ccc}
+
+input,select,textarea{width:100%;padding:14px;border-radius:10px;border:1px solid #333;background:#0c0d12;color:white;font-size:16px}
+
+textarea{min-height:100px;resize:vertical}
+
+button{width:100%;padding:16px;border:0;border-radius:12px;background:linear-gradient(90deg,#7c3aed,#2563eb);color:white;font-size:16px;font-weight:bold;margin-top:22px}
+
+button:disabled{opacity:.5}
+
+#result{margin-top:22px;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
+
+.status{color:#a78bfa;text-align:center;margin-top:15px}
+
+.footer{text-align:center;color:#666;font-size:12px;margin:25px}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="logo">NILVEX <span>AI STUDIO</span></div>
+
+<div class="sub">Your AI Content Production Studio</div>
+
+<div class="card">
+
+<h2>Create Your Content</h2>
+
+<p>Turn one idea into a complete content plan.</p>
+
+<label>Topic / Idea</label>
+
+<textarea id="topic" placeholder="Example: Vivo X500 camera features, Mumbai local train story, AI news..."></textarea>
+
+<label>Content Format</label>
+
+<select id="format">
+
+<option>Instagram Reel / YouTube Short (9:16)</option>
+
+<option>YouTube Video (16:9)</option>
+
+</select>
+
+<label>Language</label>
+
+<select id="language">
+
+<option>Marathi</option>
+
+<option>Hindi</option>
+
+<option>English</option>
+
+<option>Hinglish</option>
+
+</select>
+
+<label>Content Style</label>
+
+<select id="style">
+
+<option>Cinematic Documentary</option>
+
+<option>Viral Creator</option>
+
+<option>News Explainer</option>
+
+<option>Educational</option>
+
+<option>Professional Review</option>
+
+<option>Storytelling</option>
+
+</select>
+
+<label>Video Duration</label>
+
+<select id="duration">
+
+<option>30 seconds</option>
+
+<option>45 seconds</option>
+
+<option>60 seconds</option>
+
+<option>90 seconds</option>
+
+<option>3-5 minutes</option>
+
+<option>8-10 minutes</option>
+
+</select>
+
+<label>Target Audience</label>
+
+<input id="audience" placeholder="Creators, smartphone users, general audience">
+
+<label>Extra Instructions</label>
+
+<textarea id="extra" placeholder="Specific details, tone, facts, CTA etc."></textarea>
+
+<button id="generate" onclick="generate()">GENERATE CONTENT 🚀</button>
+
+<div class="status" id="status"></div>
+
+</div>
+
+<div class="card" id="outputCard" style="display:none;margin-top:20px">
+
+<h2>Your Content</h2>
+
+<div id="result"></div>
+
+<button onclick="copyResult()">COPY CONTENT</button>
+
+</div>
+
+<div class="footer">NILVEX AI STUDIO • AI CONTENT WORKFLOW</div>
+
+</div>
+
+<script>
+
+async function generate(){
+
+const topic=document.getElementById('topic').value.trim();
+
+if(topic.length<3){alert('Please enter your topic');return;}
+
+const btn=document.getElementById('generate');
+
+const status=document.getElementById('status');
+
+btn.disabled=true;
+
+btn.innerText='GENERATING...';
+
+status.innerText='AI is creating your content...';
+
+const data={
+
+topic:topic,
+
+format:document.getElementById('format').value,
+
+language:document.getElementById('language').value,
+
+style:document.getElementById('style').value,
+
+duration:document.getElementById('duration').value,
+
+audience:document.getElementById('audience').value,
+
+extra:document.getElementById('extra').value
+
+};
+
+try{
+
+const response=await fetch('/api/generate',{
+
+method:'POST',
+
+headers:{'Content-Type':'application/json'},
+
+body:JSON.stringify(data)
+
+});
+
+const result=await response.json();
+
+if(!response.ok)throw new Error(result.error||'Something went wrong');
+
+document.getElementById('result').innerText=result.result;
+
+document.getElementById('outputCard').style.display='block';
+
+status.innerText='Content generated successfully ✅';
+
+document.getElementById('outputCard').scrollIntoView({behavior:'smooth'});
+
+}catch(error){
+
+status.innerText='Error: '+error.message;
+
+alert(error.message);
+
+}finally{
+
+btn.disabled=false;
+
+btn.innerText='GENERATE CONTENT 🚀';
+
+}
+
+}
+
+function copyResult(){
+
+const text=document.getElementById('result').innerText;
+
+navigator.clipboard.writeText(text).then(()=>alert('Copied!'));
+
+}
+
+</script>
+
+</body>
+
+</html>
