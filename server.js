@@ -1,3 +1,4 @@
+
 const express = require('express');
 const path = require('path');
 
@@ -7,6 +8,7 @@ app.use(express.json({ limit: '30mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const key = process.env.OPENAI_API_KEY;
+const sarvamKey = process.env.SARVAM_API_KEY;
 const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
 
 const hits = new Map();
@@ -85,7 +87,7 @@ app.post('/api/research', async (req, res) => {
 
   if (!key) {
     return res.status(503).json({
-      error: 'API key is not configured.'
+      error: 'OpenAI API key is not configured.'
     });
   }
 
@@ -247,7 +249,7 @@ app.post('/api/generate', async (req, res) => {
 
   if (!key) {
     return res.status(503).json({
-      error: 'API key is not configured.'
+      error: 'OpenAI API key is not configured.'
     });
   }
 
@@ -547,7 +549,7 @@ app.post('/api/generate-image', async (req, res) => {
 
   if (!key) {
     return res.status(503).json({
-      error: 'API key is not configured.'
+      error: 'OpenAI API key is not configured.'
     });
   }
 
@@ -631,163 +633,111 @@ app.post('/api/generate-image', async (req, res) => {
 });
 
 /* ================================
-   MARATHI VOICE HELPERS
+   SARVAM MARATHI VOICE ENGINE
 ================================ */
 
 /*
-Convert common years and percentages into
-Marathi speech-friendly words.
+Sarvam Bulbul v3
 
-This only modifies audio input.
-The original script shown in the UI remains unchanged.
+Official Marathi recommendations:
+Male: ratan
+Female: priya, ritu
+
+Text is sent in native script.
+REST limit: 2500 characters per request.
 */
 
-function prepareMarathiSpeech(text) {
+const sarvamSpeakers = [
+  'shubh',
+  'aditya',
+  'rahul',
+  'rohan',
+  'amit',
+  'dev',
+  'ratan',
+  'varun',
+  'manan',
+  'sumit',
+  'kabir',
+  'aayan',
+  'ashutosh',
+  'advait',
+  'anand',
+  'tarun',
+  'sunny',
+  'mani',
+  'gokul',
+  'vijay',
+  'mohit',
+  'rehan',
+  'soham',
+  'ritu',
+  'priya',
+  'neha',
+  'pooja',
+  'simran',
+  'kavya',
+  'ishita',
+  'shreya',
+  'roopa',
+  'tanya',
+  'shruti',
+  'suhani',
+  'kavitha',
+  'rupali'
+];
 
-  let output = text;
+const languageCodes = {
+  Marathi: 'mr-IN',
+  Hindi: 'hi-IN',
+  Hinglish: 'hi-IN',
+  English: 'en-IN'
+};
 
-  // Marathi digit to English digit conversion for processing
-  const marathiDigits = {
-    '०': '0',
-    '१': '1',
-    '२': '2',
-    '३': '3',
-    '४': '4',
-    '५': '5',
-    '६': '6',
-    '७': '7',
-    '८': '8',
-    '९': '9'
-  };
+const languageDefaultVoices = {
+  Marathi: 'ratan',
+  Hindi: 'shubh',
+  Hinglish: 'shubh',
+  English: 'ratan'
+};
 
-  output = output.replace(/[०-९]/g, digit => marathiDigits[digit]);
+const styleSettings = {
+  cinematic: {
+    pace: 0.92,
+    pitch: -0.05,
+    temperature: 0.75
+  },
 
-  // Common years with natural Marathi pronunciation
-  const yearWords = {
-    '1947': 'एकोणीसशे सत्तेचाळीस',
-    '1950': 'एकोणीसशे पन्नास',
-    '1960': 'एकोणीसशे साठ',
-    '1961': 'एकोणीसशे एकसष्ट',
-    '1971': 'एकोणीसशे एकाहत्तर',
-    '1980': 'एकोणीसशे ऐंशी',
-    '1991': 'एकोणीसशे एक्याण्णव',
-    '2000': 'दोन हजार',
-    '2001': 'दोन हजार एक',
-    '2010': 'दोन हजार दहा',
-    '2011': 'दोन हजार अकरा',
-    '2014': 'दोन हजार चौदा',
-    '2016': 'दोन हजार सोळा',
-    '2019': 'दोन हजार एकोणीस',
-    '2020': 'दोन हजार वीस',
-    '2021': 'दोन हजार एकवीस',
-    '2022': 'दोन हजार बावीस',
-    '2023': 'दोन हजार तेवीस',
-    '2024': 'दोन हजार चोवीस',
-    '2025': 'दोन हजार पंचवीस',
-    '2026': 'दोन हजार सव्वीस',
-    '2027': 'दोन हजार सत्तावीस',
-    '2028': 'दोन हजार अठ्ठावीस',
-    '2029': 'दोन हजार एकोणतीस',
-    '2030': 'दोन हजार तीस'
-  };
+  energetic: {
+    pace: 1.12,
+    pitch: 0.08,
+    temperature: 0.80
+  },
 
-  // Convert common years
-  output = output.replace(/\b(19[0-9]{2}|20[0-9]{2})\b/g, year => {
-    return yearWords[year] || year;
-  });
+  news: {
+    pace: 0.98,
+    pitch: 0,
+    temperature: 0.45
+  },
 
-  // Common percentage values
-  const percentWords = {
-    '1': 'एक',
-    '2': 'दोन',
-    '3': 'तीन',
-    '4': 'चार',
-    '5': 'पाच',
-    '6': 'सहा',
-    '7': 'सात',
-    '8': 'आठ',
-    '9': 'नऊ',
-    '10': 'दहा',
-    '11': 'अकरा',
-    '12': 'बारा',
-    '13': 'तेरा',
-    '14': 'चौदा',
-    '15': 'पंधरा',
-    '16': 'सोळा',
-    '17': 'सतरा',
-    '18': 'अठरा',
-    '19': 'एकोणीस',
-    '20': 'वीस',
-    '21': 'एकवीस',
-    '22': 'बावीस',
-    '23': 'तेवीस',
-    '24': 'चोवीस',
-    '25': 'पंचवीस',
-    '26': 'सव्वीस',
-    '27': 'सत्तावीस',
-    '28': 'अठ्ठावीस',
-    '29': 'एकोणतीस',
-    '30': 'तीस',
-    '31': 'एकतीस',
-    '32': 'बत्तीस',
-    '33': 'तेहतीस',
-    '34': 'चौतीस',
-    '35': 'पस्तीस',
-    '36': 'छत्तीस',
-    '37': 'सदतीस',
-    '38': 'अडतीस',
-    '39': 'एकोणचाळीस',
-    '40': 'चाळीस',
-    '41': 'एक्केचाळीस',
-    '42': 'बेचाळीस',
-    '43': 'त्रेचाळीस',
-    '44': 'चव्वेचाळीस',
-    '45': 'पंचेचाळीस',
-    '46': 'सेहेचाळीस',
-    '47': 'सत्तेचाळीस',
-    '48': 'अठ्ठेचाळीस',
-    '49': 'एकोणपन्नास',
-    '50': 'पन्नास',
-    '60': 'साठ',
-    '70': 'सत्तर',
-    '80': 'ऐंशी',
-    '90': 'नव्वद',
-    '100': 'शंभर'
-  };
+  calm: {
+    pace: 0.88,
+    pitch: -0.03,
+    temperature: 0.55
+  },
 
-  output = output.replace(/(\d+)\s*%/g, (match, number) => {
-    const spoken = percentWords[number] || number;
-    return `${spoken} टक्के`;
-  });
+  conversational: {
+    pace: 1.02,
+    pitch: 0,
+    temperature: 0.65
+  },
 
-  // Common numerical expressions
-  output = output.replace(/\b₹\s*(\d+)\b/g, '$1 रुपये');
-  output = output.replace(/\b(\d+)\s* रुपये\b/g, '$1 रुपये');
-
-  // Convert remaining single digits into Marathi words
-  const digitWords = {
-    '0': 'शून्य',
-    '1': 'एक',
-    '2': 'दोन',
-    '3': 'तीन',
-    '4': 'चार',
-    '5': 'पाच',
-    '6': 'सहा',
-    '7': 'सात',
-    '8': 'आठ',
-    '9': 'नऊ'
-  };
-
-  // Keep longer numbers intact unless they are common years.
-  // Single digit numbers are converted for pronunciation.
-  output = output.replace(/\b[0-9]\b/g, digit => digitWords[digit]);
-
-  return output;
-}
-
-/* ================================
-   AI VOICEOVER
-================================ */
+  dramatic: {
+    pace: 0.86,
+    pitch: -0.08,
+    temperature: 0.85
+  }
+};
 
 app.post('/api/generate-voice', async (req, res) => {
 
@@ -797,29 +747,19 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  if (!key) {
+  if (!sarvamKey) {
     return res.status(503).json({
-      error: 'API key is not configured.'
+      error: 'SARVAM_API_KEY is not configured in Render.'
     });
   }
 
-  const { text, voice, style, language } = req.body;
-
-  const allowedVoices = [
-    'alloy',
-    'ash',
-    'ballad',
-    'coral',
-    'echo',
-    'fable',
-    'onyx',
-    'nova',
-    'sage',
-    'shimmer',
-    'verse',
-    'marin',
-    'cedar'
-  ];
+  const {
+    text,
+    voice,
+    speaker,
+    style,
+    language
+  } = req.body;
 
   if (!text || typeof text !== 'string' || text.trim().length < 2) {
     return res.status(400).json({
@@ -829,204 +769,82 @@ app.post('/api/generate-voice', async (req, res) => {
 
   const cleanText = text.trim();
 
-  if (cleanText.length > 4096) {
+  if (cleanText.length > 2500) {
     return res.status(400).json({
-      error: 'This scene dialogue is too long. Split it into smaller scenes.'
+      error: 'Sarvam supports up to 2500 characters per scene. Split this scene into smaller scenes.'
     });
   }
 
   const selectedLanguage = language || 'Marathi';
+  const languageCode = languageCodes[selectedLanguage];
+
+  if (!languageCode) {
+    return res.status(400).json({
+      error: 'Unsupported voice language.'
+    });
+  }
 
   /*
-  Marathi default narrator is fixed to CORAL.
-  If the frontend explicitly sends a valid voice,
-  it will still use that voice.
+  Accept both the new speaker field and the old frontend voice field.
+  This keeps the existing frontend compatible during the transition.
   */
 
-  const languageDefaultVoices = {
-    Marathi: 'coral',
-    Hindi: 'coral',
-    Hinglish: 'coral',
-    English: 'coral'
-  };
+  let selectedSpeaker = speaker || voice;
 
-  const selectedVoice = allowedVoices.includes(voice)
-    ? voice
-    : languageDefaultVoices[selectedLanguage] || 'coral';
+  if (!sarvamSpeakers.includes(selectedSpeaker)) {
+    selectedSpeaker = languageDefaultVoices[selectedLanguage];
+  }
 
   /*
-  Only Marathi gets speech-friendly number conversion.
-  The visible original script is not modified.
+  Use language-specific defaults when an old OpenAI voice name
+  is received from the current frontend.
   */
 
-  const speechText = selectedLanguage === 'Marathi'
-    ? prepareMarathiSpeech(cleanText)
-    : cleanText;
+  if (
+    selectedLanguage === 'Marathi' &&
+    !['ratan', 'priya', 'ritu'].includes(selectedSpeaker)
+  ) {
+    selectedSpeaker = 'ratan';
+  }
 
-  /* LANGUAGE-SPECIFIC DELIVERY */
+  const selectedStyle = styleSettings[style]
+    ? style
+    : 'conversational';
 
-  const languageInstructions = {
-
-    Marathi: `
-MARATHI NATIVE VOICE INSTRUCTIONS:
-
-Speak in fluent, natural Marathi as a native Marathi speaker
-from Maharashtra.
-
-Use authentic Maharashtra Marathi pronunciation.
-The voice must sound like a Marathi-speaking Indian narrator.
-
-IMPORTANT PRONUNCIATION RULES:
-
-- Pronounce Marathi words correctly and naturally.
-- Use authentic Marathi vowel sounds.
-- Use natural Marathi consonant pronunciation.
-- Maintain proper Marathi sentence rhythm.
-- Speak with natural Marathi intonation.
-- Do not sound like Hindi being spoken with Marathi words.
-- Do not sound like a foreign speaker trying to speak Marathi.
-- Avoid American, British or foreign accent characteristics.
-- Avoid exaggerated or theatrical pronunciation.
-- Do not over-pronounce every syllable.
-- Speak smoothly like a professional Marathi YouTube narrator.
-
-ENGLISH WORDS:
-
-When English words appear inside Marathi sentences,
-pronounce them naturally as commonly spoken by Marathi creators
-in Maharashtra.
-
-Do not switch into a full English accent for English words.
-Maintain the same narrator voice and vocal identity.
-
-NUMBER PRONUNCIATION:
-
-Pronounce dates, years, percentages and numbers naturally
-in Marathi.
-
-Follow the supplied pronunciation-friendly wording.
-Do not read digits mechanically when Marathi words are provided.
-
-DELIVERY:
-
-Speak clearly and naturally.
-Use realistic conversational pauses.
-Maintain consistent pronunciation throughout.
-Do not rush Marathi sentences.
-Do not use unnatural robotic pauses.
-`,
-
-    Hindi: `
-Speak fluent, natural Hindi with a native Indian Hindi accent.
-Use natural Indian pronunciation, rhythm and intonation.
-Do not sound like a foreign speaker.
-Avoid American or British accent characteristics.
-Speak conversationally, clearly and naturally.
-Pronounce English technical terms naturally within Hindi sentences.
-Do not translate or alter the supplied words.
-`,
-
-    Hinglish: `
-Speak natural Indian Hinglish, as an Indian content creator would.
-Use an authentic Indian accent and conversational rhythm.
-Switch naturally between Hindi and English.
-Avoid foreign accent characteristics.
-Do not translate or alter the supplied words.
-`,
-
-    English: `
-Speak clear, natural Indian English.
-Use natural Indian pronunciation and conversational rhythm.
-Avoid exaggerated accents or robotic delivery.
-Do not translate or alter the supplied words.
-`
-  };
-
-  const styles = {
-
-    cinematic:
-      'Use cinematic storytelling, natural pauses, emotional depth and confident delivery.',
-
-    energetic:
-      'Speak energetically and engagingly like a social media creator. Maintain clear pronunciation.',
-
-    news:
-      'Speak like a professional news presenter: clear, serious, neutral and authoritative.',
-
-    calm:
-      'Speak calmly, warmly and naturally with a relaxed pace.',
-
-    conversational:
-      'Speak naturally and conversationally, like talking to a friend. Avoid robotic delivery.',
-
-    dramatic:
-      'Use dramatic emphasis, suspense and expressive storytelling without overacting.'
-
-  };
-
-  const styleInstructions = styles[style] || styles.conversational;
-
-  const languageInstruction =
-    languageInstructions[selectedLanguage] ||
-    languageInstructions.Marathi;
-
-  const instructions = `
-${languageInstruction}
-
-VOICE DELIVERY STYLE:
-${styleInstructions}
-
-VOICE CONSISTENCY:
-
-- Maintain the same voice identity.
-- Do not change vocal personality midway.
-- Maintain consistent accent.
-- Maintain consistent pitch and tone.
-- Do not randomly switch accents.
-- Do not imitate a different person.
-- Every scene should sound like the same narrator.
-
-IMPORTANT:
-
-- Speak ONLY the provided text.
-- Do not add extra words.
-- Do not omit any words.
-- Do not translate the text.
-- Maintain natural pauses at punctuation.
-- Follow the selected language pronunciation.
-- Keep the voice clear, human and natural.
-- Avoid robotic delivery.
-- Avoid unnecessary dramatic exaggeration.
-`;
+  const delivery = styleSettings[selectedStyle];
 
   try {
 
-    const r = await fetch('https://api.openai.com/v1/audio/speech', {
+    const r = await fetch('https://api.sarvam.ai/text-to-speech', {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer ' + key,
+        'api-subscription-key': sarvamKey,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini-tts',
-        input: speechText,
-        voice: selectedVoice,
-        instructions,
-        response_format: 'mp3'
+        text: cleanText,
+        model: 'bulbul:v3',
+        speaker: selectedSpeaker,
+        language_code: languageCode,
+        pace: delivery.pace,
+        pitch: delivery.pitch,
+        temperature: delivery.temperature,
+        loudness: 1.0,
+        speech_sample_rate: 24000,
+        output_audio_codec: 'mp3'
       })
     });
 
+    const data = await r.json();
+
     if (!r.ok) {
 
-      const errorText = await r.text();
-      let message = 'Voice generation failed.';
+      const message =
+        data.error?.message ||
+        data.message ||
+        'Sarvam voice generation failed.';
 
-      try {
-        const errorData = JSON.parse(errorText);
-        message = errorData.error?.message || message;
-      } catch {}
-
-      console.error('Voice API error:', message);
+      console.error('Sarvam TTS error:', message);
 
       return res.status(r.status).json({
         error: message
@@ -1034,21 +852,28 @@ IMPORTANT:
 
     }
 
-    const audioBuffer = await r.arrayBuffer();
-    const audioBase64 = Buffer.from(audioBuffer).toString('base64');
+    const audioBase64 = data.audios?.[0];
+
+    if (!audioBase64) {
+      return res.status(500).json({
+        error: 'Sarvam returned no audio data.'
+      });
+    }
 
     res.json({
       audio: 'data:audio/mpeg;base64,' + audioBase64,
-      voice: selectedVoice,
-      language: selectedLanguage
+      voice: selectedSpeaker,
+      language: selectedLanguage,
+      model: 'bulbul:v3',
+      requestId: data.request_id || null
     });
 
   } catch (e) {
 
-    console.error('Voice generation error:', e.message);
+    console.error('Sarvam voice connection error:', e.message);
 
     res.status(500).json({
-      error: 'Voice service connection failed.'
+      error: 'Sarvam voice service connection failed.'
     });
 
   }
@@ -1062,7 +887,9 @@ IMPORTANT:
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
-    configured: !!key
+    openaiConfigured: !!key,
+    sarvamConfigured: !!sarvamKey,
+    voiceEngine: 'Sarvam Bulbul v3'
   });
 });
 
