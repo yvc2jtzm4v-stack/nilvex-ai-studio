@@ -33,6 +33,10 @@ audio{width:100%;margin-top:12px}
 .research-box{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere;color:#ddd}
 .divider{height:1px;background:#30303b;margin:14px 0}
 .voice-note{background:#191a24;border:1px solid #343545;border-radius:10px;padding:12px;color:#aaa;font-size:13px;line-height:1.5;margin-top:12px}
+.performance{background:#171923;border:1px solid #39394a;border-radius:12px;padding:12px;margin-top:14px}
+.performance h4{margin:0 0 8px;color:#c4b5fd}
+.performance label{margin-top:12px}
+.instruction-note{font-size:12px;color:#9292a5;line-height:1.5;margin-top:8px}
 </style>
 </head>
 <body>
@@ -117,7 +121,7 @@ audio{width:100%;margin-top:12px}
 <p>Paste your script directly. Add scene headings, dialogue and English image prompts for best scene detection.</p>
 
 <label>Your Script</label>
-<textarea id="customScript" placeholder="# 2. SPOKEN SCRIPT&#10;### Scene 1 | 0-5 sec&#10;Dialogue: ...&#10;&#10;# 3. SCENE-BY-SCENE STORYBOARD&#10;### Scene 1 | 0-5 sec&#10;English AI Image Prompt: ..."></textarea>
+<textarea id="customScript" placeholder="# 2. SPOKEN SCRIPT&#10;### Scene 1 | 0-5 sec&#10;Character: ratan&#10;Emotion: serious&#10;Delivery: documentary narration&#10;Pause: short pause after first sentence&#10;Dialogue: ...&#10;&#10;# 3. SCENE-BY-SCENE STORYBOARD&#10;### Scene 1 | 0-5 sec&#10;English AI Image Prompt: ..."></textarea>
 
 <button class="secondary" onclick="useCustomScript()">USE MY SCRIPT → IMAGE & VOICE STUDIO</button>
 <div class="status" id="customStatus"></div>
@@ -381,6 +385,85 @@ function cleanTiming(s){
  return s.replace(/\|\s*\d+\s*[-–]\s*\d+\s*(?:sec|seconds)?/i,'').trim();
 }
 
+/* Extract scene metadata without mixing it into spoken dialogue */
+
+function getSceneField(body,name){
+ const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const re=new RegExp(
+  '^\\s*(?:\\*\\*)?'+escaped+'(?:\\*\\*)?\\s*:\\s*(.*?)\\s*$',
+  'im'
+ );
+ const m=body.match(re);
+ return m?m[1].replace(/\*\*/g,'').trim():'';
+}
+
+function removeSceneMetadata(body){
+ return body
+  .replace(/^\s*(?:\*\*)?(?:Character|Emotion|Delivery|Pause)(?:\*\*)?\s*:\s*.*$/gim,'')
+  .replace(/^\s*(?:\*\*)?Dialogue(?:\*\*)?\s*:\s*/gim,'')
+  .replace(/^\s*\[[^\]]*\]\s*$/gm,'')
+  .replace(/^\s*[-*]\s*$/gm,'')
+  .trim();
+}
+
+function normalizeCharacter(value){
+ const v=String(value||'').trim().toLowerCase();
+
+ if(v.includes('priya'))return 'priya';
+ if(v.includes('ritu'))return 'ritu';
+ if(v.includes('ratan'))return 'ratan';
+
+ return 'ratan';
+}
+
+function normalizeEmotion(value){
+ const v=String(value||'').trim().toLowerCase();
+
+ const allowed=[
+  'neutral','serious','curious','excited','emotional',
+  'sad','angry','suspenseful','reassuring','confident'
+ ];
+
+ return allowed.includes(v)?v:'neutral';
+}
+
+function normalizeDelivery(value){
+ const v=String(value||'').trim().toLowerCase();
+
+ const map={
+  'documentary narration':'cinematic',
+  'deep documentary narration':'cinematic',
+  'natural conversational':'conversational',
+  'news presenter':'news',
+  'energetic creator':'energetic',
+  'emotional storytelling':'storytelling',
+  'dramatic narration':'dramatic',
+  'calm explanation':'calm',
+  'persuasive promotion':'promotional'
+ };
+
+ if(map[v])return map[v];
+
+ const allowed=[
+  'cinematic','energetic','news','calm',
+  'conversational','dramatic','storytelling','promotional'
+ ];
+
+ return allowed.includes(v)?v:'cinematic';
+}
+
+function normalizePause(value){
+ const v=String(value||'').trim().toLowerCase();
+
+ if(!v||v==='none')return 'none';
+ if(v.includes('before question'))return 'pause before question';
+ if(v.includes('first sentence'))return 'short pause after first sentence';
+ if(v.includes('important statement'))return 'pause after important statement';
+ if(v.includes('between thoughts'))return 'longer pause between thoughts';
+
+ return 'none';
+}
+
 function getDialogueScenes(){
  let spoken=sectionText(
   generatedBrief,
@@ -392,10 +475,11 @@ function getDialogueScenes(){
 
  return sceneBlocks(spoken).map((b,i)=>({
   title:cleanTiming(b.heading)||'Scene '+(i+1),
-  dialogue:b.body
-   .replace(/^\s*(?:\*\*)?Dialogue(?:\*\*)?\s*:\s*/i,'')
-   .replace(/^\s*\[[^\]]*\]\s*$/gm,'')
-   .trim()
+  character:normalizeCharacter(getSceneField(b.body,'Character')),
+  emotion:normalizeEmotion(getSceneField(b.body,'Emotion')),
+  delivery:normalizeDelivery(getSceneField(b.body,'Delivery')),
+  pause:normalizePause(getSceneField(b.body,'Pause')),
+  dialogue:removeSceneMetadata(b.body)
  })).filter(x=>x.dialogue);
 }
 
@@ -425,6 +509,10 @@ function getStoryboardScenes(){
   };
  }).filter(x=>x.prompt);
 }
+
+/* ================================
+   SCENE IMAGE GENERATION
+================================ */
 
 function createSceneCards(){
  const area=$('scenes');
@@ -555,7 +643,6 @@ function createSceneCards(){
 ================================= */
 
 function createVoiceoverUI(){
-
  const area=$('voiceover');
  area.innerHTML='';
 
@@ -569,7 +656,7 @@ function createVoiceoverUI(){
  main.appendChild(h);
 
  const p=document.createElement('p');
- p.textContent='Choose a Marathi voice character and delivery style. Apply globally or customize each scene.';
+ p.textContent='Scene-wise character, emotion, delivery and pause instructions. Customize each scene or apply global settings.';
  main.appendChild(p);
 
  const global=document.createElement('div');
@@ -606,16 +693,41 @@ function createVoiceoverUI(){
  <option value="calm">Calm</option>
  <option value="conversational">Conversational</option>
  <option value="dramatic">Dramatic</option>
+ <option value="storytelling">Storytelling</option>
+ <option value="promotional">Promotional</option>
+ </select>
+
+ <label>Default Emotion</label>
+ <select id="globalEmotion">
+ <option value="neutral">Neutral</option>
+ <option value="serious">Serious</option>
+ <option value="curious">Curious</option>
+ <option value="excited">Excited</option>
+ <option value="emotional">Emotional</option>
+ <option value="sad">Sad</option>
+ <option value="angry">Angry</option>
+ <option value="suspenseful">Suspenseful</option>
+ <option value="reassuring">Reassuring</option>
+ <option value="confident">Confident</option>
+ </select>
+
+ <label>Default Pause Instruction</label>
+ <select id="globalPause">
+ <option value="none">No additional pause</option>
+ <option value="short pause after first sentence">Short pause after first sentence</option>
+ <option value="pause after important statement">Pause after important statement</option>
+ <option value="pause before question">Pause before question</option>
+ <option value="longer pause between thoughts">Longer pause between thoughts</option>
  </select>
 
  <div class="voice-note">
- मराठीसाठी Sarvam Bulbul v3 वापरले जात आहे.
- Ratan, Priya आणि Ritu हे voice characters आहेत.
- प्रत्येक character चा प्रत्यक्ष audio test करून योग्य आवाज निवडा.
+ Sarvam Bulbul v3 वापरले जात आहे.
+ Emotion आणि Delivery नुसार supported voice settings बदलतात.
+ Pause guidance punctuation वापरून लागू केली जाते; exact timed silence ची हमी नाही.
  </div>
 
  <button id="applyVoiceSettings">APPLY TO ALL SCENES</button>
- <p class="small">एकदा Apply केल्यावर सर्व scenes साठी हाच Voice आणि Style वापरला जाईल.</p>
+ <p class="small">Apply केल्यावर प्रत्येक scene चे voice आणि performance instructions global settings ने बदलतील.</p>
  `;
 
  main.appendChild(global);
@@ -649,18 +761,16 @@ function createVoiceoverUI(){
  const sceneSettings=[];
  const audioResults=new Map();
 
- /* Voice presets */
-
  const presetSettings={
-  documentary:{style:'cinematic',voice:'ratan'},
-  femaleDocumentary:{style:'cinematic',voice:'priya'},
-  news:{style:'news',voice:'ratan'},
-  femaleNews:{style:'news',voice:'ritu'},
-  storytelling:{style:'cinematic',voice:'priya'},
-  storyMale:{style:'cinematic',voice:'ratan'},
-  energetic:{style:'energetic',voice:'ritu'},
-  natural:{style:'conversational',voice:'priya'},
-  dramatic:{style:'dramatic',voice:'ratan'}
+  documentary:{style:'cinematic',voice:'ratan',emotion:'serious'},
+  femaleDocumentary:{style:'cinematic',voice:'priya',emotion:'serious'},
+  news:{style:'news',voice:'ratan',emotion:'confident'},
+  femaleNews:{style:'news',voice:'ritu',emotion:'confident'},
+  storytelling:{style:'storytelling',voice:'priya',emotion:'emotional'},
+  storyMale:{style:'storytelling',voice:'ratan',emotion:'emotional'},
+  energetic:{style:'energetic',voice:'ritu',emotion:'excited'},
+  natural:{style:'conversational',voice:'priya',emotion:'neutral'},
+  dramatic:{style:'dramatic',voice:'ratan',emotion:'suspenseful'}
  };
 
  $('globalPreset').onchange=()=>{
@@ -668,12 +778,15 @@ function createVoiceoverUI(){
 
   $('globalVoice').value=selected.voice;
   $('globalStyle').value=selected.style;
+  $('globalEmotion').value=selected.emotion;
  };
 
  $('applyVoiceSettings').onclick=()=>{
   sceneSettings.forEach(x=>{
    x.voice.value=$('globalVoice').value;
    x.style.value=$('globalStyle').value;
+   x.emotion.value=$('globalEmotion').value;
+   x.pause.value=$('globalPause').value;
   });
 
   audioResults.clear();
@@ -681,13 +794,12 @@ function createVoiceoverUI(){
 
   wrap.querySelectorAll('audio').forEach(a=>a.remove());
 
-  allStatus.textContent='Voice character and delivery style applied to all scenes. Generate audio again.';
+  allStatus.textContent='Global voice and performance settings applied. Generate audio again.';
  };
 
  /* Combined WAV generation */
 
  async function makeCombinedAudio(){
-
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
 
   if(!AudioCtx){
@@ -698,9 +810,7 @@ function createVoiceoverUI(){
   const buffers=[];
 
   try{
-
    for(let i=0;i<scenes.length;i++){
-
     const data=audioResults.get(i);
 
     if(!data){
@@ -708,10 +818,7 @@ function createVoiceoverUI(){
     }
 
     const blob=dataUrlToBlob(data);
-    const decoded=await ctx.decodeAudioData(
-     await blob.arrayBuffer()
-    );
-
+    const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
     buffers.push(decoded);
    }
 
@@ -719,24 +826,16 @@ function createVoiceoverUI(){
    const channels=2;
 
    const totalLength=buffers.reduce(
-    (sum,b)=>sum+Math.ceil(b.duration*sampleRate),
-    0
+    (sum,b)=>sum+Math.ceil(b.duration*sampleRate),0
    );
 
-   const output=ctx.createBuffer(
-    channels,
-    totalLength,
-    sampleRate
-   );
-
+   const output=ctx.createBuffer(channels,totalLength,sampleRate);
    let offset=0;
 
    buffers.forEach(buffer=>{
-
     const length=Math.ceil(buffer.duration*sampleRate);
 
     for(let ch=0;ch<channels;ch++){
-
      const source=buffer.getChannelData(
       Math.min(ch,buffer.numberOfChannels-1)
      );
@@ -758,7 +857,6 @@ function createVoiceoverUI(){
  }
 
  function encodeWav(buffer){
-
   const channels=buffer.numberOfChannels;
   const sampleRate=buffer.sampleRate;
   const length=buffer.length;
@@ -795,11 +893,8 @@ function createVoiceoverUI(){
   let offset=44;
 
   for(let i=0;i<length;i++){
-
    for(let ch=0;ch<channels;ch++){
-
     let sample=ch===0?left[i]:right[i];
-
     sample=Math.max(-1,Math.min(1,sample));
 
     view.setInt16(
@@ -816,39 +911,26 @@ function createVoiceoverUI(){
  }
 
  combined.onclick=async()=>{
-
   combined.disabled=true;
   allStatus.textContent='Combining all scene audio...';
 
   try{
-
    const wav=await makeCombinedAudio();
 
-   await saveBlobFile(
-    wav,
-    'NILVEX_Complete_Voiceover.wav'
-   );
+   await saveBlobFile(wav,'NILVEX_Complete_Voiceover.wav');
 
    allStatus.textContent='Combined audio created successfully.';
-
   }catch(e){
-
    allStatus.textContent='Combined audio error: '+e.message;
-
   }finally{
-
    combined.disabled=audioResults.size!==scenes.length;
   }
  };
 
  /* Voice options */
 
- function addVoiceOptions(select){
-  [
-   ['ratan','Ratan – Male'],
-   ['priya','Priya – Female'],
-   ['ritu','Ritu – Female']
-  ].forEach(x=>{
+ function addOptions(select,items){
+  items.forEach(x=>{
    const o=document.createElement('option');
    o.value=x[0];
    o.textContent=x[1];
@@ -856,26 +938,47 @@ function createVoiceoverUI(){
   });
  }
 
- function addStyleOptions(select){
-  [
-   ['cinematic','Cinematic'],
-   ['energetic','Energetic'],
-   ['news','News / Professional'],
-   ['calm','Calm'],
-   ['conversational','Conversational'],
-   ['dramatic','Dramatic']
-  ].forEach(x=>{
-   const o=document.createElement('option');
-   o.value=x[0];
-   o.textContent=x[1];
-   select.appendChild(o);
-  });
- }
+ const voiceOptions=[
+  ['ratan','Ratan – Male'],
+  ['priya','Priya – Female'],
+  ['ritu','Ritu – Female']
+ ];
+
+ const styleOptions=[
+  ['cinematic','Cinematic'],
+  ['energetic','Energetic'],
+  ['news','News / Professional'],
+  ['calm','Calm'],
+  ['conversational','Conversational'],
+  ['dramatic','Dramatic'],
+  ['storytelling','Storytelling'],
+  ['promotional','Promotional']
+ ];
+
+ const emotionOptions=[
+  ['neutral','Neutral'],
+  ['serious','Serious'],
+  ['curious','Curious'],
+  ['excited','Excited'],
+  ['emotional','Emotional'],
+  ['sad','Sad'],
+  ['angry','Angry'],
+  ['suspenseful','Suspenseful'],
+  ['reassuring','Reassuring'],
+  ['confident','Confident']
+ ];
+
+ const pauseOptions=[
+  ['none','No additional pause'],
+  ['short pause after first sentence','Short pause after first sentence'],
+  ['pause after important statement','Pause after important statement'],
+  ['pause before question','Pause before question'],
+  ['longer pause between thoughts','Longer pause between thoughts']
+ ];
 
  /* Individual scene controls */
 
  scenes.forEach((s,index)=>{
-
   const card=document.createElement('div');
   card.className='scene';
 
@@ -896,20 +999,50 @@ function createVoiceoverUI(){
   card.appendChild(vl);
 
   const voice=document.createElement('select');
-  addVoiceOptions(voice);
-  voice.value='ratan';
+  addOptions(voice,voiceOptions);
+  voice.value=s.character;
   card.appendChild(voice);
 
-  const sl=document.createElement('label');
-  sl.textContent='Delivery Style';
-  card.appendChild(sl);
+  const performance=document.createElement('div');
+  performance.className='performance';
 
-  const style=document.createElement('select');
-  addStyleOptions(style);
-  style.value='cinematic';
-  card.appendChild(style);
+  const ph=document.createElement('h4');
+  ph.textContent='🎭 Scene Performance Instructions';
+  performance.appendChild(ph);
 
-  sceneSettings.push({voice,style});
+  const el=document.createElement('label');
+  el.textContent='Emotion';
+  performance.appendChild(el);
+
+  const emotion=document.createElement('select');
+  addOptions(emotion,emotionOptions);
+  emotion.value=s.emotion;
+  performance.appendChild(emotion);
+
+  const dl=document.createElement('label');
+  dl.textContent='Delivery Style';
+  performance.appendChild(dl);
+
+  const delivery=document.createElement('select');
+  addOptions(delivery,styleOptions);
+  delivery.value=s.delivery;
+  performance.appendChild(delivery);
+
+  const pl=document.createElement('label');
+  pl.textContent='Pause Instruction';
+  performance.appendChild(pl);
+
+  const pause=document.createElement('select');
+  addOptions(pause,pauseOptions);
+  pause.value=s.pause;
+  performance.appendChild(pause);
+
+  const note=document.createElement('div');
+  note.className='instruction-note';
+  note.textContent='These instructions guide the supported TTS settings. They are not spoken as dialogue. Exact emotional acting and timed silence are not guaranteed by the current voice engine.';
+  performance.appendChild(note);
+
+  card.appendChild(performance);
 
   const btn=document.createElement('button');
   btn.textContent='GENERATE VOICE 🎙️';
@@ -930,8 +1063,9 @@ function createVoiceoverUI(){
 
   wrap.appendChild(card);
 
-  async function gen(){
+  sceneSettings.push({voice,style:delivery,emotion,pause});
 
+  async function gen(){
    const spoken=ta.value.trim();
 
    if(!spoken){
@@ -946,22 +1080,24 @@ function createVoiceoverUI(){
 
    btn.disabled=true;
    retry.disabled=true;
-   st.textContent='Generating Marathi voice with Sarvam...';
+   st.textContent='Generating voice with scene performance instructions...';
    audioArea.innerHTML='';
 
    audioResults.delete(index);
    combined.disabled=true;
 
    try{
-
     const r=await fetch('/api/generate-voice',{
      method:'POST',
      headers:{'Content-Type':'application/json'},
      body:JSON.stringify({
       text:spoken,
       voice:voice.value,
-      style:style.value,
-      language:$('language').value
+      style:delivery.value,
+      language:$('language').value,
+      emotion:emotion.value,
+      delivery:delivery.value,
+      pause:pause.value
      })
     });
 
@@ -989,7 +1125,6 @@ function createVoiceoverUI(){
 
     link.onclick=e=>{
      e.preventDefault();
-
      saveMedia(
       d.audio,
       'NILVEX_Scene_'+(index+1)+'.mp3',
@@ -1000,34 +1135,26 @@ function createVoiceoverUI(){
     audioArea.appendChild(link);
 
     st.textContent=
-     'Sarvam voice generated successfully ✅ ('+
-     (d.voice||voice.value)+')';
+     'Voice generated ✅ | '+(d.voice||voice.value)+
+     ' | '+emotion.value+' | '+delivery.value;
 
     retry.style.display='none';
 
     if(audioResults.size===scenes.length){
-
      combined.disabled=false;
-
-     allStatus.textContent=
-      'All scene audio ready. Download your complete voiceover below.';
-
+     allStatus.textContent='All scene audio ready. Download your complete voiceover below.';
     }
 
     return true;
 
    }catch(e){
-
     st.textContent='Voice error: '+e.message;
     retry.style.display='block';
-
     return false;
 
    }finally{
-
     btn.disabled=false;
     retry.disabled=false;
-
    }
   }
 
@@ -1035,50 +1162,36 @@ function createVoiceoverUI(){
   retry.onclick=gen;
 
   cards.push({gen,st});
-
  });
 
  /* Generate all scene voices sequentially */
 
  all.onclick=async()=>{
-
   all.disabled=true;
   combined.disabled=true;
 
   audioResults.clear();
-
   wrap.querySelectorAll('audio').forEach(a=>a.remove());
 
   let ok=0;
 
   for(let i=0;i<cards.length;i++){
-
    allStatus.textContent=
     'Generating scene voice '+(i+1)+' of '+cards.length+'...';
 
    if(await cards[i].gen())ok++;
-
   }
 
   if(ok===scenes.length){
-
-   allStatus.textContent=
-    'All scenes generated. Combined audio is ready.';
-
+   allStatus.textContent='All scenes generated. Combined audio is ready.';
    combined.disabled=false;
-
   }else{
-
    allStatus.textContent=
-    ok+' of '+scenes.length+
-    ' scenes generated. Retry failed scenes.';
-
+    ok+' of '+scenes.length+' scenes generated. Retry failed scenes.';
   }
 
   all.disabled=false;
-
  };
-
 }
 </script>
 </body>
