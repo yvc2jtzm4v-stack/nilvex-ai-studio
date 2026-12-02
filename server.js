@@ -1,14 +1,12 @@
-
 const express = require('express');
 const path = require('path');
-
 const app = express();
 
 app.use(express.json({ limit: '30mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const key = process.env.OPENAI_API_KEY;
-const sarvamKey = process.env.SARVAM_API_KEY;
+const elevenLabsKey = process.env.ELEVENLABS_API_KEY;
 const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
 
 const hits = new Map();
@@ -16,33 +14,23 @@ const researchHits = new Map();
 const imageHits = new Map();
 const voiceHits = new Map();
 
-/* RATE LIMIT */
-
 function rateLimit(map, ip, limit) {
   const now = Date.now();
   const recent = (map.get(ip) || []).filter(t => now - t < 60000);
-
   if (recent.length >= limit) return false;
-
   recent.push(now);
   map.set(ip, recent);
-
   return true;
 }
 
-/* RESPONSE TEXT EXTRACTION */
-
 function extractResponseText(data) {
   if (data.output_text) return data.output_text;
-
   return (data.output || [])
     .flatMap(item => item.content || [])
     .filter(item => item.type === 'output_text')
     .map(item => item.text || '')
     .join('\n');
 }
-
-/* EXTRACT WEB CITATIONS */
 
 function extractCitations(data) {
   const citations = [];
@@ -60,17 +48,7 @@ function extractCitations(data) {
     }
   }
 
-  const unique = [];
-  const seen = new Set();
-
-  for (const citation of citations) {
-    if (!seen.has(citation.url)) {
-      seen.add(citation.url);
-      unique.push(citation);
-    }
-  }
-
-  return unique;
+  return [...new Map(citations.map(x => [x.url, x])).values()];
 }
 
 /* ================================
@@ -98,7 +76,7 @@ app.post('/api/research', async (req, res) => {
     });
   }
 
-  const researchPrompt = `
+  const prompt = `
 You are a professional researcher, fact-checker and content researcher.
 
 Research this topic using web search.
@@ -113,8 +91,7 @@ OUTPUT LANGUAGE:
 ${language || 'English'}
 
 RESEARCH RULES:
-
-1. Search for reliable and relevant sources.
+1. Search reliable and relevant sources.
 2. Prioritize official websites, primary sources, credible news,
    research papers and direct documentation.
 3. Verify important claims using multiple sources where possible.
@@ -134,11 +111,7 @@ OUTPUT FORMAT:
 
 # RESEARCH SUMMARY
 
-Explain the topic clearly.
-
 # VERIFIED FACTS
-
-List important verified information.
 
 For every important fact:
 - Fact
@@ -147,21 +120,12 @@ For every important fact:
 
 # IMPORTANT DETAILS
 
-Include figures, dates, specifications and examples only
-when supported by sources.
-
 # DIFFERENT VIEWPOINTS
-
-Explain relevant opposing viewpoints, controversies
-or disagreements.
 
 # WHAT IS NOT VERIFIED
 
-Mention claims that could not be reliably verified.
-
 # VIDEO CONTENT ANGLES
 
-Suggest useful angles for:
 - Neutral explainer
 - Positive angle
 - Critical angle
@@ -184,7 +148,7 @@ Do not present speculation as fact.
       body: JSON.stringify({
         model,
         tools: [{ type: 'web_search' }],
-        input: researchPrompt
+        input: prompt
       })
     });
 
@@ -192,7 +156,6 @@ Do not present speculation as fact.
 
     if (!r.ok) {
       console.error('Research API error:', d);
-
       return res.status(r.status).json({
         error: d.error?.message || 'Research API error.'
       });
@@ -203,7 +166,6 @@ Do not present speculation as fact.
 
     if (citations.length) {
       result += '\n\n# SOURCE LINKS\n\n';
-
       citations.forEach((source, index) => {
         result += `${index + 1}. ${source.title}\n${source.url}\n\n`;
       });
@@ -219,7 +181,6 @@ Do not present speculation as fact.
 
   } catch (e) {
     console.error('Research error:', e.message);
-
     res.status(500).json({
       error: 'Research service connection failed.'
     });
@@ -268,7 +229,6 @@ storyboard director, fact-checker and AI content producer.
 Create a professional, production-ready content brief.
 
 PROJECT DETAILS:
-
 Topic: ${topic.trim()}
 Format: ${format || 'Short video'}
 Language: ${language || 'English'}
@@ -285,132 +245,56 @@ ${extra || 'None'}
 RESEARCH PROVIDED:
 ${research || 'No research provided. Do not invent current facts.'}
 
-CREATOR INTENT RULES:
-
-Neutral / Balanced Explainer:
-Present information objectively and fairly.
-
-Positive / Praise:
-Highlight genuine strengths. Do not fabricate praise.
-
-Critical Analysis:
-Analyze weaknesses, limitations, concerns and evidence.
-Avoid unsupported accusations.
-
-Comparison:
-Compare using clear and fair criteria.
-
-Viral / Hype:
-Use a powerful hook and curiosity.
-Do not exaggerate facts or make false claims.
-
-Sales Promotion:
-Use persuasive marketing language and CTA.
-Never invent prices, offers, specifications or guarantees.
-
-News Explainer:
-Explain the event clearly, accurately and in context.
-
-Documentary / Investigative:
-Use evidence, chronology, context and unanswered questions.
-Separate allegations from verified facts.
-
-Emotional Storytelling:
-Build an emotional narrative without inventing real events.
-
-Personal Opinion:
-Use a clear opinion-based perspective while separating
-facts from opinions.
-
-Educational:
-Explain the topic in an easy-to-understand way.
+INTENT RULES:
+Neutral: Present information objectively and fairly.
+Positive: Highlight genuine strengths. Do not fabricate praise.
+Critical: Analyze weaknesses and concerns using evidence.
+Comparison: Compare using clear and fair criteria.
+Viral: Use a powerful hook without exaggerating facts.
+Sales: Use persuasive marketing language and CTA.
+News: Explain events accurately and in context.
+Documentary: Use evidence, chronology and context.
+Emotional: Build a narrative without inventing real events.
+Opinion: Separate facts from opinions.
+Educational: Explain the topic clearly.
 
 FACTUAL ACCURACY:
-
 - Prioritize supplied research.
 - Do not invent facts, statistics, quotations,
   specifications, product details, events or claims.
-- Use researched facts accurately.
 - Clearly mark uncertain claims.
 - Never invent source names or citations.
-- Preserve relevant research links where useful.
+- Preserve relevant research links.
 - Avoid generic filler.
-- Be specific to the topic.
 
-LANGUAGE QUALITY:
-
+LANGUAGE:
 - Spoken dialogue must use the selected language.
-- For Marathi, use natural conversational Marathi.
-- Avoid stiff textbook Marathi.
-- Avoid unnecessary English.
-- Use English technical terms only when natural.
-- Use natural spoken rhythm and sentence length.
-- Avoid repetitive words and filler.
-- Dialogue must be easy for AI voice generation.
-- Write numbers in pronunciation-friendly words where useful.
-- Avoid unnatural transliteration.
-- For Hindi, use natural conversational Indian Hindi.
-- For Hinglish, use natural Indian conversational Hinglish.
+- Marathi must be natural conversational Marathi.
+- Hindi must be natural Indian Hindi.
+- Hinglish must sound natural.
+- Avoid stiff textbook language and unnecessary English.
+- Use short, voice-friendly sentences.
+- Avoid filler and repetition.
 
-VOICE PERFORMANCE INSTRUCTIONS:
+VOICE PERFORMANCE:
+For every scene provide separate fields:
+Character: male, female or neutral preference only.
+The actual voice will be selected from the creator's ElevenLabs account.
+Emotion: neutral, serious, curious, excited, emotional, sad,
+angry, suspenseful, reassuring or confident.
+Delivery: natural conversational, documentary narration,
+news presenter, energetic creator, emotional storytelling,
+dramatic narration, calm explanation or persuasive promotion.
+Pause: none, short pause after first sentence,
+pause after important statement, pause before question,
+longer pause between thoughts.
 
-For EVERY scene, create separate performance instructions.
-
-Character:
-Choose the suitable voice character:
-- ratan: male
-- priya: female
-- ritu: female
-
-Emotion:
-Choose a simple emotion suitable for the actual scene:
-- neutral
-- serious
-- curious
-- excited
-- emotional
-- sad
-- angry
-- suspenseful
-- reassuring
-- confident
-
-Delivery:
-Describe how the dialogue should sound:
-- natural conversational
-- documentary narration
-- news presenter
-- energetic creator
-- emotional storytelling
-- dramatic narration
-- calm explanation
-- persuasive promotion
-
-Pause:
-Give concise pause guidance:
-- none
-- short pause after first sentence
-- pause after important statement
-- pause before question
-- longer pause between thoughts
-
-IMPORTANT:
-- Instructions must match the actual meaning of the dialogue.
-- Do not make every scene dramatic.
-- Do not use the same emotion throughout automatically.
-- Use natural conversational delivery whenever appropriate.
-- Keep performance instructions short and practical.
-- Do not put instructions inside spoken dialogue.
-- Do not write emotion words as spoken words.
-- Character, Emotion, Delivery and Pause must be separate fields.
-- These are production instructions, not guaranteed voice controls.
-
-Visual prompts MUST be written in English.
+These are production instructions, not guaranteed voice controls.
+Do not put instructions inside spoken dialogue.
 
 OUTPUT FORMAT:
 
 # 1. CONTENT STRATEGY
-
 Content angle:
 Target audience:
 Core message:
@@ -420,79 +304,33 @@ Creator intent:
 
 # 2. SPOKEN SCRIPT
 
-Write scenes in this exact format:
-
 ### Scene 1 | 0-5 sec
 
-Character: ratan
+Character: male
 Emotion: serious
 Delivery: documentary narration
 Pause: short pause after first sentence
 Dialogue: Only the actual spoken words.
 
-### Scene 2 | 5-10 sec
-
-Character: priya
-Emotion: curious
-Delivery: natural conversational
-Pause: pause before question
-Dialogue: Only the actual spoken words.
-
-Continue for every scene.
-
-SPOKEN SCRIPT RULES:
-
-- Every scene has a number and time range.
-- Every scene MUST contain Character, Emotion, Delivery, Pause and Dialogue.
-- Character must be exactly ratan, priya or ritu.
-- Only spoken words belong under Dialogue.
-- No camera instructions in Dialogue.
-- No visual descriptions in Dialogue.
-- No editing notes in Dialogue.
-- No sound effects, captions or production notes.
-- Natural delivery.
-- Avoid filler and repetition.
-- Appropriate pacing for duration.
-- Meaningful dialogue in every scene.
-- Entire script must fit the requested duration.
+Create every scene in the same format.
+Every scene must include all five fields.
+Character is a preference hint, not a voice ID.
 
 # 3. SCENE-BY-SCENE STORYBOARD
 
-Create one storyboard for EVERY spoken scene.
-
-Scene numbers and timings must match exactly.
+Create one storyboard for every spoken scene.
+Scene numbers and timings must match.
 
 ### Scene 1 | 0-5 sec
 
 Visual:
-Describe exactly what appears on screen.
-
 Camera:
-Angle, movement and framing.
-
 English AI Image Prompt:
-Write a detailed standalone image-generation prompt in English.
+Write a detailed standalone prompt in English.
 Include subject, environment, lighting, composition,
 mood, camera perspective and realism.
 
-Continue for every scene.
-
-STORYBOARD RULES:
-
-- One storyboard per spoken scene.
-- Same scene number and timing.
-- Prompts must be usable independently.
-- Never combine multiple scenes into one prompt.
-- Avoid vague prompts.
-- Maintain visual continuity.
-- For product videos, use exact product identity.
-- Never invent or substitute another product.
-- Do not put readable text into images unless specifically needed.
-- For graphics containing text, describe text separately
-  as an editing overlay rather than relying on image AI.
-
 # 4. EDITING & SOUND DESIGN
-
 Editing style:
 Transitions:
 Background music:
@@ -500,36 +338,24 @@ Sound effects:
 Pacing:
 Color grading:
 
-Keep these notes separate from spoken dialogue.
-
 # 5. SOCIAL MEDIA CAPTION
 
-Write a platform-appropriate caption.
-
 # 6. HASHTAGS
-
 Provide exactly 5 relevant hashtags.
 
 # 7. TITLE & DESCRIPTION
+For long-form content create title and description.
+For short-form content create an optional short title.
 
-For long-form content:
-Create an engaging title and description.
-
-For short-form content:
-Create an optional short title.
-
-FINAL QUALITY CHECK:
-
-- Spoken script is scene-wise.
-- Every scene has all five voice fields.
+FINAL QUALITY:
+- Scene-wise spoken script.
+- All five voice fields per scene.
 - Dialogue contains spoken words only.
-- Storyboard is separate.
-- Every spoken scene has a matching storyboard.
-- Timings are consistent.
-- Visual prompts are in English.
+- One storyboard per spoken scene.
+- English visual prompts.
+- Consistent timings.
 - No fabricated facts.
-- Creator intent is followed.
-- Output is easy to copy and use for scene-wise voice generation.
+- Easy to use for scene-wise voice generation.
 `;
 
   try {
@@ -539,17 +365,13 @@ FINAL QUALITY CHECK:
         Authorization: 'Bearer ' + key,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        model,
-        input: prompt
-      })
+      body: JSON.stringify({ model, input: prompt })
     });
 
     const d = await r.json();
 
     if (!r.ok) {
       console.error('Content API error:', d);
-
       return res.status(r.status).json({
         error: d.error?.message || 'AI API error.'
       });
@@ -567,7 +389,6 @@ FINAL QUALITY CHECK:
 
   } catch (e) {
     console.error('Content generation error:', e.message);
-
     res.status(500).json({
       error: 'AI service connection failed.'
     });
@@ -606,16 +427,11 @@ app.post('/api/generate-image', async (req, res) => {
   }
 
   const isLandscape = format === 'YouTube Video (16:9)';
-
-  const size = isLandscape
-    ? '1536x1024'
-    : '1024x1536';
+  const size = isLandscape ? '1536x1024' : '1024x1536';
 
   const formatInstructions = isLandscape
     ? 'Create a landscape composition suitable for a 16:9 video frame. Keep the main subject centered with safe margins.'
     : 'Create a vertical portrait composition suitable for a 9:16 short video. Keep the main subject centered and avoid important elements near the edges.';
-
-  const finalPrompt = `${prompt}\n\n${formatInstructions}`;
 
   try {
     const r = await fetch('https://api.openai.com/v1/images/generations', {
@@ -626,7 +442,7 @@ app.post('/api/generate-image', async (req, res) => {
       },
       body: JSON.stringify({
         model: 'gpt-image-2.5-flare',
-        prompt: finalPrompt,
+        prompt: `${prompt}\n\n${formatInstructions}`,
         size,
         quality: 'medium',
         n: 1
@@ -637,7 +453,6 @@ app.post('/api/generate-image', async (req, res) => {
 
     if (!r.ok) {
       console.error('Image API error:', d);
-
       return res.status(r.status).json({
         error: d.error?.message || 'Image generation failed.'
       });
@@ -659,7 +474,6 @@ app.post('/api/generate-image', async (req, res) => {
 
   } catch (e) {
     console.error('Image generation error:', e.message);
-
     res.status(500).json({
       error: 'Image generation connection failed.'
     });
@@ -667,134 +481,22 @@ app.post('/api/generate-image', async (req, res) => {
 });
 
 /* ================================
-   SARVAM MARATHI VOICE ENGINE
+   ELEVENLABS VOICE ENGINE
 ================================ */
 
-const sarvamSpeakers = [
-  'shubh', 'aditya', 'rahul', 'rohan', 'amit', 'dev',
-  'ratan', 'varun', 'manan', 'sumit', 'kabir', 'aayan',
-  'ashutosh', 'advait', 'anand', 'tarun', 'sunny', 'mani',
-  'gokul', 'vijay', 'mohit', 'rehan', 'soham', 'ritu',
-  'priya', 'neha', 'pooja', 'simran', 'kavya', 'ishita',
-  'shreya', 'roopa', 'tanya', 'shruti', 'suhani',
-  'kavitha', 'rupali'
-];
-
 const languageCodes = {
-  Marathi: 'mr-IN',
-  Hindi: 'hi-IN',
-  Hinglish: 'hi-IN',
-  English: 'en-IN'
+  Marathi: 'mr',
+  Hindi: 'hi',
+  Hinglish: 'hi',
+  English: 'en'
 };
 
-const languageDefaultVoices = {
-  Marathi: 'ratan',
-  Hindi: 'shubh',
-  Hinglish: 'shubh',
-  English: 'ratan'
-};
-
-/*
-Bulbul v3 has no SSML emotion or exact pause controls.
-These profiles only tune supported voice parameters.
-*/
-
-const deliveryProfiles = {
-  cinematic: {
-    pace: 0.94,
-    pitch: -0.02,
-    temperature: 0.72
-  },
-  energetic: {
-    pace: 1.08,
-    pitch: 0.04,
-    temperature: 0.78
-  },
-  news: {
-    pace: 1.00,
-    pitch: 0,
-    temperature: 0.58
-  },
-  calm: {
-    pace: 0.92,
-    pitch: 0,
-    temperature: 0.58
-  },
-  conversational: {
-    pace: 1.00,
-    pitch: 0,
-    temperature: 0.68
-  },
-  dramatic: {
-    pace: 0.90,
-    pitch: -0.03,
-    temperature: 0.82
-  },
-  storytelling: {
-    pace: 0.94,
-    pitch: 0.01,
-    temperature: 0.78
-  },
-  promotional: {
-    pace: 1.06,
-    pitch: 0.03,
-    temperature: 0.72
-  }
-};
-
-const emotionProfiles = {
-  neutral: {},
-  serious: {
-    pace: 0.96,
-    temperature: 0.62
-  },
-  curious: {
-    pace: 1.02,
-    temperature: 0.76
-  },
-  excited: {
-    pace: 1.08,
-    pitch: 0.04,
-    temperature: 0.84
-  },
-  emotional: {
-    pace: 0.90,
-    temperature: 0.84
-  },
-  sad: {
-    pace: 0.86,
-    pitch: -0.03,
-    temperature: 0.78
-  },
-  angry: {
-    pace: 1.04,
-    temperature: 0.82
-  },
-  suspenseful: {
-    pace: 0.86,
-    pitch: -0.02,
-    temperature: 0.86
-  },
-  reassuring: {
-    pace: 0.94,
-    temperature: 0.70
-  },
-  confident: {
-    pace: 1.00,
-    temperature: 0.70
-  }
-};
-
-const deliveryAliases = {
-  'documentary narration': 'cinematic',
-  'deep documentary narration': 'cinematic',
-  'natural conversational': 'conversational',
-  'news presenter': 'news',
-  'energetic creator': 'energetic',
-  'emotional storytelling': 'storytelling',
-  'dramatic narration': 'dramatic',
-  'calm explanation': 'calm',
-  'persuasive promotion': 'promotional'
+const emotionTags = {
+  excited: '[happily] ',
+  emotional: '[sad] ',
+  sad: '[sad] ',
+  angry: '[angry] ',
+  suspenseful: '[whispers] '
 };
 
 function normalizeKey(value) {
@@ -804,11 +506,6 @@ function normalizeKey(value) {
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ');
 }
-
-/*
-Convert pause instructions into natural punctuation.
-This does not create an exact timed silence.
-*/
 
 function applyPauseGuidance(text, pause) {
   let result = String(text || '').trim();
@@ -821,11 +518,11 @@ function applyPauseGuidance(text, pause) {
   const sentences = result.match(/[^.!?।]+[.!?।]?/g) || [result];
 
   if (instruction.includes('before question')) {
-    const questionIndex = sentences.findIndex(s => s.includes('?'));
+    const index = sentences.findIndex(s => s.includes('?'));
 
-    if (questionIndex > 0) {
-      sentences[questionIndex - 1] =
-        sentences[questionIndex - 1].replace(/[.!?।]*$/, '...');
+    if (index > 0) {
+      sentences[index - 1] =
+        sentences[index - 1].replace(/[.!?।]*$/, '...');
 
       return sentences.join(' ').trim();
     }
@@ -837,13 +534,64 @@ function applyPauseGuidance(text, pause) {
     instruction.includes('between thoughts')
   ) {
     if (sentences.length > 1) {
-      sentences[0] = sentences[0].replace(/[.!?।]*$/, '...');
+      sentences[0] =
+        sentences[0].replace(/[.!?।]*$/, '...');
+
       return sentences.join(' ').trim();
     }
   }
 
   return result;
 }
+
+/* LOAD VOICES FROM THE USER'S ELEVENLABS ACCOUNT */
+
+app.get('/api/elevenlabs/voices', async (req, res) => {
+  if (!elevenLabsKey) {
+    return res.status(503).json({
+      error: 'ELEVENLABS_API_KEY is not configured in Render.'
+    });
+  }
+
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/voices', {
+      headers: {
+        'xi-api-key': elevenLabsKey,
+        Accept: 'application/json'
+      }
+    });
+
+    const d = await r.json();
+
+    if (!r.ok) {
+      return res.status(r.status).json({
+        error: d.detail?.message || d.detail ||
+          d.message || 'Unable to load ElevenLabs voices.'
+      });
+    }
+
+    const voices = (d.voices || []).map(v => ({
+      voice_id: v.voice_id,
+      name: v.name,
+      category: v.category || '',
+      description: v.description || '',
+      labels: v.labels || {},
+      preview_url: v.preview_url || '',
+      is_owner: v.category === 'cloned' ||
+        v.category === 'generated'
+    }));
+
+    res.json({ voices });
+
+  } catch (e) {
+    console.error('ElevenLabs voices error:', e.message);
+    res.status(500).json({
+      error: 'ElevenLabs voice list connection failed.'
+    });
+  }
+});
+
+/* GENERATE SCENE VOICE */
 
 app.post('/api/generate-voice', async (req, res) => {
   if (!rateLimit(voiceHits, req.ip, 20)) {
@@ -852,22 +600,33 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  if (!sarvamKey) {
+  if (!elevenLabsKey) {
     return res.status(503).json({
-      error: 'SARVAM_API_KEY is not configured in Render.'
+      error: 'ELEVENLABS_API_KEY is not configured in Render.'
     });
   }
 
   const {
     text,
+    voice_id,
     voice,
-    speaker,
-    style,
     language,
     emotion,
     delivery,
     pause
   } = req.body;
+
+  const selectedVoice = voice_id || voice;
+
+  if (
+    !selectedVoice ||
+    typeof selectedVoice !== 'string' ||
+    selectedVoice.length > 200
+  ) {
+    return res.status(400).json({
+      error: 'Select an ElevenLabs voice.'
+    });
+  }
 
   if (!text || typeof text !== 'string' || text.trim().length < 2) {
     return res.status(400).json({
@@ -875,11 +634,9 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  let cleanText = text.trim();
-
-  if (cleanText.length > 2500) {
+  if (text.trim().length > 3000) {
     return res.status(400).json({
-      error: 'Sarvam supports up to 2500 characters per scene. Split this scene into smaller scenes.'
+      error: 'ElevenLabs scene limit is 3000 characters. Split this scene into smaller scenes.'
     });
   }
 
@@ -892,102 +649,82 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  let selectedSpeaker = speaker || voice;
+  const selectedEmotion = normalizeKey(emotion);
+  let spoken = applyPauseGuidance(text, pause);
 
-  if (!sarvamSpeakers.includes(selectedSpeaker)) {
-    selectedSpeaker = languageDefaultVoices[selectedLanguage];
-  }
+  const tag = emotionTags[selectedEmotion] || '';
 
   if (
-    selectedLanguage === 'Marathi' &&
-    !['ratan', 'priya', 'ritu'].includes(selectedSpeaker)
+    tag &&
+    !/^\[(?:sad|angry|happily|whispers|shouts|laughs|sighs|clears throat)\]/i.test(spoken)
   ) {
-    selectedSpeaker = 'ratan';
+    spoken = tag + spoken;
   }
 
-  const requestedDelivery = normalizeKey(delivery);
-  const mappedDelivery = deliveryAliases[requestedDelivery] || style;
-
-  const selectedStyle = deliveryProfiles[mappedDelivery]
-    ? mappedDelivery
-    : 'conversational';
-
-  const selectedEmotion = normalizeKey(emotion);
-  const styleProfile = deliveryProfiles[selectedStyle];
-  const emotionProfile = emotionProfiles[selectedEmotion] || {};
-
-  const settings = {
-    pace: emotionProfile.pace ?? styleProfile.pace,
-    pitch: emotionProfile.pitch ?? styleProfile.pitch,
-    temperature: emotionProfile.temperature ?? styleProfile.temperature
-  };
-
-  cleanText = applyPauseGuidance(cleanText, pause);
-
   try {
-    const r = await fetch('https://api.sarvam.ai/text-to-speech', {
-      method: 'POST',
-      headers: {
-        'api-subscription-key': sarvamKey,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        text: cleanText,
-        model: 'bulbul:v3',
-        speaker: selectedSpeaker,
-        language_code: languageCode,
-        pace: settings.pace,
-        pitch: settings.pitch,
-        temperature: settings.temperature,
-        speech_sample_rate: 24000,
-        output_audio_codec: 'mp3'
-      })
-    });
-
-    const data = await r.json();
+    const r = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(selectedVoice)}?output_format=mp3_44100_128`,
+      {
+        method: 'POST',
+        headers: {
+          'xi-api-key': elevenLabsKey,
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg'
+        },
+        body: JSON.stringify({
+          text: spoken,
+          model_id: 'eleven_v3',
+          language_code: languageCode,
+          voice_settings: {
+            stability: 0.5,
+            similarity_boost: 0.75
+          }
+        })
+      }
+    );
 
     if (!r.ok) {
-      const message =
-        data.error?.message ||
-        data.message ||
-        'Sarvam voice generation failed.';
+      const message = await r.text();
+      console.error('ElevenLabs TTS error:', r.status, message);
 
-      console.error('Sarvam TTS error:', data);
+      let detail = message;
+      try {
+        const j = JSON.parse(message);
+        detail = j.detail?.message || j.detail || j.message || message;
+      } catch (_) {}
 
       return res.status(r.status).json({
-        error: message
+        error: typeof detail === 'string'
+          ? detail.slice(0, 500)
+          : 'ElevenLabs voice generation failed.'
       });
     }
 
-    const audioBase64 = data.audios?.[0];
+    const audio = Buffer.from(await r.arrayBuffer()).toString('base64');
 
-    if (!audioBase64) {
+    if (!audio) {
       return res.status(500).json({
-        error: 'Sarvam returned no audio data.'
+        error: 'ElevenLabs returned no audio data.'
       });
     }
 
     res.json({
-      audio: 'data:audio/mpeg;base64,' + audioBase64,
-      voice: selectedSpeaker,
+      audio: 'data:audio/mpeg;base64,' + audio,
+      voice: selectedVoice,
       language: selectedLanguage,
-      model: 'bulbul:v3',
+      model: 'eleven_v3',
       performance: {
         emotion: selectedEmotion || 'neutral',
-        delivery: selectedStyle,
+        delivery: delivery || 'natural conversational',
         pause: pause || 'none',
-        pace: settings.pace,
-        pitch: settings.pitch,
-        temperature: settings.temperature
-      },
-      requestId: data.request_id || null
+        note: 'Delivery and pause are guidance; exact pace, pitch and timed silence are not guaranteed.'
+      }
     });
 
   } catch (e) {
-    console.error('Sarvam voice connection error:', e.message);
-
+    console.error('ElevenLabs TTS connection error:', e.message);
     res.status(500).json({
-      error: 'Sarvam voice service connection failed.'
+      error: 'ElevenLabs voice service connection failed.'
     });
   }
 });
@@ -1000,8 +737,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     openaiConfigured: !!key,
-    sarvamConfigured: !!sarvamKey,
-    voiceEngine: 'Sarvam Bulbul v3'
+    elevenLabsConfigured: !!elevenLabsKey,
+    voiceEngine: 'ElevenLabs eleven_v3'
   });
 });
 
