@@ -78,7 +78,6 @@ function extractCitations(data) {
 ================================ */
 
 app.post('/api/research', async (req, res) => {
-
   if (!rateLimit(researchHits, req.ip, 5)) {
     return res.status(429).json({
       error: 'Research limit reached. Please wait a minute.'
@@ -176,7 +175,6 @@ Do not present speculation as fact.
 `;
 
   try {
-
     const r = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
@@ -217,22 +215,15 @@ Do not present speculation as fact.
       });
     }
 
-    res.json({
-      result,
-      citations,
-      model
-    });
+    res.json({ result, citations, model });
 
   } catch (e) {
-
     console.error('Research error:', e.message);
 
     res.status(500).json({
       error: 'Research service connection failed.'
     });
-
   }
-
 });
 
 /* ================================
@@ -240,7 +231,6 @@ Do not present speculation as fact.
 ================================ */
 
 app.post('/api/generate', async (req, res) => {
-
   if (!rateLimit(hits, req.ip, 8)) {
     return res.status(429).json({
       error: 'Too many requests. Wait a minute.'
@@ -351,7 +341,6 @@ LANGUAGE QUALITY:
 
 - Spoken dialogue must use the selected language.
 - For Marathi, use natural conversational Marathi.
-- Marathi must sound like a real Marathi creator speaking.
 - Avoid stiff textbook Marathi.
 - Avoid unnecessary English.
 - Use English technical terms only when natural.
@@ -362,6 +351,59 @@ LANGUAGE QUALITY:
 - Avoid unnatural transliteration.
 - For Hindi, use natural conversational Indian Hindi.
 - For Hinglish, use natural Indian conversational Hinglish.
+
+VOICE PERFORMANCE INSTRUCTIONS:
+
+For EVERY scene, create separate performance instructions.
+
+Character:
+Choose the suitable voice character:
+- ratan: male
+- priya: female
+- ritu: female
+
+Emotion:
+Choose a simple emotion suitable for the actual scene:
+- neutral
+- serious
+- curious
+- excited
+- emotional
+- sad
+- angry
+- suspenseful
+- reassuring
+- confident
+
+Delivery:
+Describe how the dialogue should sound:
+- natural conversational
+- documentary narration
+- news presenter
+- energetic creator
+- emotional storytelling
+- dramatic narration
+- calm explanation
+- persuasive promotion
+
+Pause:
+Give concise pause guidance:
+- none
+- short pause after first sentence
+- pause after important statement
+- pause before question
+- longer pause between thoughts
+
+IMPORTANT:
+- Instructions must match the actual meaning of the dialogue.
+- Do not make every scene dramatic.
+- Do not use the same emotion throughout automatically.
+- Use natural conversational delivery whenever appropriate.
+- Keep performance instructions short and practical.
+- Do not put instructions inside spoken dialogue.
+- Do not write emotion words as spoken words.
+- Character, Emotion, Delivery and Pause must be separate fields.
+- These are production instructions, not guaranteed voice controls.
 
 Visual prompts MUST be written in English.
 
@@ -378,33 +420,36 @@ Creator intent:
 
 # 2. SPOKEN SCRIPT
 
-Write ONLY actual spoken words.
-
-Divide into separate scenes.
-
-Use this format:
+Write scenes in this exact format:
 
 ### Scene 1 | 0-5 sec
 
-Dialogue:
-Only spoken words.
+Character: ratan
+Emotion: serious
+Delivery: documentary narration
+Pause: short pause after first sentence
+Dialogue: Only the actual spoken words.
 
 ### Scene 2 | 5-10 sec
 
-Dialogue:
-Only spoken words.
+Character: priya
+Emotion: curious
+Delivery: natural conversational
+Pause: pause before question
+Dialogue: Only the actual spoken words.
 
-Continue for all scenes.
+Continue for every scene.
 
 SPOKEN SCRIPT RULES:
 
 - Every scene has a number and time range.
+- Every scene MUST contain Character, Emotion, Delivery, Pause and Dialogue.
+- Character must be exactly ratan, priya or ritu.
 - Only spoken words belong under Dialogue.
 - No camera instructions in Dialogue.
 - No visual descriptions in Dialogue.
 - No editing notes in Dialogue.
 - No sound effects, captions or production notes.
-- Do not include narrator labels unless spoken.
 - Natural delivery.
 - Avoid filler and repetition.
 - Appropriate pacing for duration.
@@ -476,6 +521,7 @@ Create an optional short title.
 FINAL QUALITY CHECK:
 
 - Spoken script is scene-wise.
+- Every scene has all five voice fields.
 - Dialogue contains spoken words only.
 - Storyboard is separate.
 - Every spoken scene has a matching storyboard.
@@ -487,7 +533,6 @@ FINAL QUALITY CHECK:
 `;
 
   try {
-
     const r = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
@@ -518,21 +563,15 @@ FINAL QUALITY CHECK:
       });
     }
 
-    res.json({
-      result,
-      model
-    });
+    res.json({ result, model });
 
   } catch (e) {
-
     console.error('Content generation error:', e.message);
 
     res.status(500).json({
       error: 'AI service connection failed.'
     });
-
   }
-
 });
 
 /* ================================
@@ -540,7 +579,6 @@ FINAL QUALITY CHECK:
 ================================ */
 
 app.post('/api/generate-image', async (req, res) => {
-
   if (!rateLimit(imageHits, req.ip, 3)) {
     return res.status(429).json({
       error: 'Image limit reached. Wait a minute.'
@@ -580,7 +618,6 @@ app.post('/api/generate-image', async (req, res) => {
   const finalPrompt = `${prompt}\n\n${formatInstructions}`;
 
   try {
-
     const r = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: {
@@ -621,70 +658,26 @@ app.post('/api/generate-image', async (req, res) => {
     });
 
   } catch (e) {
-
     console.error('Image generation error:', e.message);
 
     res.status(500).json({
       error: 'Image generation connection failed.'
     });
-
   }
-
 });
 
 /* ================================
    SARVAM MARATHI VOICE ENGINE
 ================================ */
 
-/*
-Sarvam Bulbul v3
-
-Official Marathi recommendations:
-Male: ratan
-Female: priya, ritu
-
-Text is sent in native script.
-REST limit: 2500 characters per request.
-*/
-
 const sarvamSpeakers = [
-  'shubh',
-  'aditya',
-  'rahul',
-  'rohan',
-  'amit',
-  'dev',
-  'ratan',
-  'varun',
-  'manan',
-  'sumit',
-  'kabir',
-  'aayan',
-  'ashutosh',
-  'advait',
-  'anand',
-  'tarun',
-  'sunny',
-  'mani',
-  'gokul',
-  'vijay',
-  'mohit',
-  'rehan',
-  'soham',
-  'ritu',
-  'priya',
-  'neha',
-  'pooja',
-  'simran',
-  'kavya',
-  'ishita',
-  'shreya',
-  'roopa',
-  'tanya',
-  'shruti',
-  'suhani',
-  'kavitha',
-  'rupali'
+  'shubh', 'aditya', 'rahul', 'rohan', 'amit', 'dev',
+  'ratan', 'varun', 'manan', 'sumit', 'kabir', 'aayan',
+  'ashutosh', 'advait', 'anand', 'tarun', 'sunny', 'mani',
+  'gokul', 'vijay', 'mohit', 'rehan', 'soham', 'ritu',
+  'priya', 'neha', 'pooja', 'simran', 'kavya', 'ishita',
+  'shreya', 'roopa', 'tanya', 'shruti', 'suhani',
+  'kavitha', 'rupali'
 ];
 
 const languageCodes = {
@@ -701,46 +694,158 @@ const languageDefaultVoices = {
   English: 'ratan'
 };
 
-const styleSettings = {
+/*
+Bulbul v3 has no SSML emotion or exact pause controls.
+These profiles only tune supported voice parameters.
+*/
+
+const deliveryProfiles = {
   cinematic: {
-    pace: 0.92,
-    pitch: -0.05,
-    temperature: 0.75
+    pace: 0.94,
+    pitch: -0.02,
+    temperature: 0.72
   },
-
   energetic: {
-    pace: 1.12,
-    pitch: 0.08,
-    temperature: 0.80
+    pace: 1.08,
+    pitch: 0.04,
+    temperature: 0.78
   },
-
   news: {
-    pace: 0.98,
+    pace: 1.00,
     pitch: 0,
-    temperature: 0.45
+    temperature: 0.58
   },
-
   calm: {
-    pace: 0.88,
-    pitch: -0.03,
-    temperature: 0.55
-  },
-
-  conversational: {
-    pace: 1.02,
+    pace: 0.92,
     pitch: 0,
-    temperature: 0.65
+    temperature: 0.58
   },
-
+  conversational: {
+    pace: 1.00,
+    pitch: 0,
+    temperature: 0.68
+  },
   dramatic: {
-    pace: 0.86,
-    pitch: -0.08,
-    temperature: 0.85
+    pace: 0.90,
+    pitch: -0.03,
+    temperature: 0.82
+  },
+  storytelling: {
+    pace: 0.94,
+    pitch: 0.01,
+    temperature: 0.78
+  },
+  promotional: {
+    pace: 1.06,
+    pitch: 0.03,
+    temperature: 0.72
   }
 };
 
-app.post('/api/generate-voice', async (req, res) => {
+const emotionProfiles = {
+  neutral: {},
+  serious: {
+    pace: 0.96,
+    temperature: 0.62
+  },
+  curious: {
+    pace: 1.02,
+    temperature: 0.76
+  },
+  excited: {
+    pace: 1.08,
+    pitch: 0.04,
+    temperature: 0.84
+  },
+  emotional: {
+    pace: 0.90,
+    temperature: 0.84
+  },
+  sad: {
+    pace: 0.86,
+    pitch: -0.03,
+    temperature: 0.78
+  },
+  angry: {
+    pace: 1.04,
+    temperature: 0.82
+  },
+  suspenseful: {
+    pace: 0.86,
+    pitch: -0.02,
+    temperature: 0.86
+  },
+  reassuring: {
+    pace: 0.94,
+    temperature: 0.70
+  },
+  confident: {
+    pace: 1.00,
+    temperature: 0.70
+  }
+};
 
+const deliveryAliases = {
+  'documentary narration': 'cinematic',
+  'deep documentary narration': 'cinematic',
+  'natural conversational': 'conversational',
+  'news presenter': 'news',
+  'energetic creator': 'energetic',
+  'emotional storytelling': 'storytelling',
+  'dramatic narration': 'dramatic',
+  'calm explanation': 'calm',
+  'persuasive promotion': 'promotional'
+};
+
+function normalizeKey(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+/*
+Convert pause instructions into natural punctuation.
+This does not create an exact timed silence.
+*/
+
+function applyPauseGuidance(text, pause) {
+  let result = String(text || '').trim();
+  const instruction = normalizeKey(pause);
+
+  if (!result || !instruction || instruction === 'none') {
+    return result;
+  }
+
+  const sentences = result.match(/[^.!?।]+[.!?।]?/g) || [result];
+
+  if (instruction.includes('before question')) {
+    const questionIndex = sentences.findIndex(s => s.includes('?'));
+
+    if (questionIndex > 0) {
+      sentences[questionIndex - 1] =
+        sentences[questionIndex - 1].replace(/[.!?।]*$/, '...');
+
+      return sentences.join(' ').trim();
+    }
+  }
+
+  if (
+    instruction.includes('first sentence') ||
+    instruction.includes('important statement') ||
+    instruction.includes('between thoughts')
+  ) {
+    if (sentences.length > 1) {
+      sentences[0] = sentences[0].replace(/[.!?।]*$/, '...');
+      return sentences.join(' ').trim();
+    }
+  }
+
+  return result;
+}
+
+app.post('/api/generate-voice', async (req, res) => {
   if (!rateLimit(voiceHits, req.ip, 20)) {
     return res.status(429).json({
       error: 'Voice generation limit reached. Wait a minute.'
@@ -758,7 +863,10 @@ app.post('/api/generate-voice', async (req, res) => {
     voice,
     speaker,
     style,
-    language
+    language,
+    emotion,
+    delivery,
+    pause
   } = req.body;
 
   if (!text || typeof text !== 'string' || text.trim().length < 2) {
@@ -767,7 +875,7 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  const cleanText = text.trim();
+  let cleanText = text.trim();
 
   if (cleanText.length > 2500) {
     return res.status(400).json({
@@ -784,21 +892,11 @@ app.post('/api/generate-voice', async (req, res) => {
     });
   }
 
-  /*
-  Accept both the new speaker field and the old frontend voice field.
-  This keeps the existing frontend compatible during the transition.
-  */
-
   let selectedSpeaker = speaker || voice;
 
   if (!sarvamSpeakers.includes(selectedSpeaker)) {
     selectedSpeaker = languageDefaultVoices[selectedLanguage];
   }
-
-  /*
-  Use language-specific defaults when an old OpenAI voice name
-  is received from the current frontend.
-  */
 
   if (
     selectedLanguage === 'Marathi' &&
@@ -807,14 +905,26 @@ app.post('/api/generate-voice', async (req, res) => {
     selectedSpeaker = 'ratan';
   }
 
-  const selectedStyle = styleSettings[style]
-    ? style
+  const requestedDelivery = normalizeKey(delivery);
+  const mappedDelivery = deliveryAliases[requestedDelivery] || style;
+
+  const selectedStyle = deliveryProfiles[mappedDelivery]
+    ? mappedDelivery
     : 'conversational';
 
-  const delivery = styleSettings[selectedStyle];
+  const selectedEmotion = normalizeKey(emotion);
+  const styleProfile = deliveryProfiles[selectedStyle];
+  const emotionProfile = emotionProfiles[selectedEmotion] || {};
+
+  const settings = {
+    pace: emotionProfile.pace ?? styleProfile.pace,
+    pitch: emotionProfile.pitch ?? styleProfile.pitch,
+    temperature: emotionProfile.temperature ?? styleProfile.temperature
+  };
+
+  cleanText = applyPauseGuidance(cleanText, pause);
 
   try {
-
     const r = await fetch('https://api.sarvam.ai/text-to-speech', {
       method: 'POST',
       headers: {
@@ -826,10 +936,9 @@ app.post('/api/generate-voice', async (req, res) => {
         model: 'bulbul:v3',
         speaker: selectedSpeaker,
         language_code: languageCode,
-        pace: delivery.pace,
-        pitch: delivery.pitch,
-        temperature: delivery.temperature,
-        loudness: 1.0,
+        pace: settings.pace,
+        pitch: settings.pitch,
+        temperature: settings.temperature,
         speech_sample_rate: 24000,
         output_audio_codec: 'mp3'
       })
@@ -838,18 +947,16 @@ app.post('/api/generate-voice', async (req, res) => {
     const data = await r.json();
 
     if (!r.ok) {
-
       const message =
         data.error?.message ||
         data.message ||
         'Sarvam voice generation failed.';
 
-      console.error('Sarvam TTS error:', message);
+      console.error('Sarvam TTS error:', data);
 
       return res.status(r.status).json({
         error: message
       });
-
     }
 
     const audioBase64 = data.audios?.[0];
@@ -865,19 +972,24 @@ app.post('/api/generate-voice', async (req, res) => {
       voice: selectedSpeaker,
       language: selectedLanguage,
       model: 'bulbul:v3',
+      performance: {
+        emotion: selectedEmotion || 'neutral',
+        delivery: selectedStyle,
+        pause: pause || 'none',
+        pace: settings.pace,
+        pitch: settings.pitch,
+        temperature: settings.temperature
+      },
       requestId: data.request_id || null
     });
 
   } catch (e) {
-
     console.error('Sarvam voice connection error:', e.message);
 
     res.status(500).json({
       error: 'Sarvam voice service connection failed.'
     });
-
   }
-
 });
 
 /* ================================
