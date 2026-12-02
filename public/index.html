@@ -77,164 +77,918 @@ audio{width:100%;margin-top:12px}.download-link{display:block;text-align:center;
 <script>
 let generatedBrief='',researchBrief='',researchSources=[],researchDone=false;
 const $=id=>document.getElementById(id);
-function getForm(){return{topic:$('topic').value.trim(),format:$('format').value,language:$('language').value,style:$('style').value,duration:$('duration').value,audience:$('audience').value,extra:$('extra').value,intent:$('intent').value};}
+
+function getForm(){
+ return{
+  topic:$('topic').value.trim(),
+  format:$('format').value,
+  language:$('language').value,
+  style:$('style').value,
+  duration:$('duration').value,
+  audience:$('audience').value,
+  extra:$('extra').value,
+  intent:$('intent').value
+ };
+}
 
 async function generateContent(){
- const f=getForm(); if(f.topic.length<3){alert('Please enter a topic first.');return;}
- const btn=$('generateBtn');btn.disabled=true;btn.textContent='RESEARCHING & WRITING...';
+ const f=getForm();
+ if(f.topic.length<3){alert('Please enter a topic first.');return;}
+
+ const btn=$('generateBtn');
+ btn.disabled=true;
+ btn.textContent='RESEARCHING & WRITING...';
  $('status').textContent='Step 1/2: Deep research and fact-checking...';
- $('researchPanel').style.display='none';researchDone=false;researchBrief='';researchSources=[];
+ $('researchPanel').style.display='none';
+ researchDone=false;
+ researchBrief='';
+ researchSources=[];
+
  try{
-  const rr=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(f)});
-  const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Research failed');
-  researchBrief=rd.result||'';researchSources=rd.citations||[];researchDone=true;
-  $('researchText').textContent=researchBrief;$('sources').innerHTML='';
-  researchSources.forEach(s=>{const a=document.createElement('a');a.className='source';a.href=s.url;a.target='_blank';a.rel='noopener';a.textContent='↗ '+s.title+' — '+s.url;$('sources').appendChild(a);});
-  $('researchPanel').style.display='block';$('status').textContent='Step 2/2: Generating researched script...';
-  const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...f,research:researchBrief+'\n\nSOURCE LINKS:\n'+researchSources.map(s=>s.title+' '+s.url).join('\n')})});
-  const d=await r.json();if(!r.ok)throw new Error(d.error||'Script generation failed');
+  const rr=await fetch('/api/research',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(f)
+  });
+
+  const rd=await rr.json();
+  if(!rr.ok)throw new Error(rd.error||'Research failed');
+
+  researchBrief=rd.result||'';
+  researchSources=rd.citations||[];
+  researchDone=true;
+
+  $('researchText').textContent=researchBrief;
+  $('sources').innerHTML='';
+
+  researchSources.forEach(s=>{
+   const a=document.createElement('a');
+   a.className='source';
+   a.href=s.url;
+   a.target='_blank';
+   a.rel='noopener';
+   a.textContent='↗ '+s.title+' — '+s.url;
+   $('sources').appendChild(a);
+  });
+
+  $('researchPanel').style.display='block';
+  $('status').textContent='Step 2/2: Generating researched script...';
+
+  const r=await fetch('/api/generate',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({
+    ...f,
+    research:researchBrief+'\n\nSOURCE LINKS:\n'+
+    researchSources.map(s=>s.title+' '+s.url).join('\n')
+   })
+  });
+
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'Script generation failed');
+
   showScript(d.result||'');
   $('status').textContent='Research and script generated successfully.';
- }catch(e){$('status').textContent='Error: '+e.message;alert(e.message);}
- finally{btn.disabled=false;btn.textContent='🔎 DEEP RESEARCH + GENERATE SCRIPT';}
+
+ }catch(e){
+  $('status').textContent='Error: '+e.message;
+  alert(e.message);
+ }finally{
+  btn.disabled=false;
+  btn.textContent='🔎 DEEP RESEARCH + GENERATE SCRIPT';
+ }
 }
+
 function showScript(script){
- generatedBrief=script;$('result').textContent=script;$('outputCard').style.display='block';
- $('scenes').innerHTML='';$('voiceover').innerHTML='';$('sceneStatus').textContent='';
- createVoiceoverUI();$('outputCard').scrollIntoView({behavior:'smooth'});
+ generatedBrief=script;
+ $('result').textContent=script;
+ $('outputCard').style.display='block';
+ $('scenes').innerHTML='';
+ $('voiceover').innerHTML='';
+ $('sceneStatus').textContent='';
+ createVoiceoverUI();
+ $('outputCard').scrollIntoView({behavior:'smooth'});
 }
+
 function useCustomScript(){
- const s=$('customScript').value.trim();if(s.length<10){$('customStatus').textContent='Please paste your script first.';return;}
- researchDone=false;showScript(s);$('customStatus').textContent='Your own script is ready for production.';
+ const s=$('customScript').value.trim();
+ if(s.length<10){
+  $('customStatus').textContent='Please paste your script first.';
+  return;
+ }
+ researchDone=false;
+ showScript(s);
+ $('customStatus').textContent='Your own script is ready for production.';
 }
-function copyResearch(){navigator.clipboard.writeText(researchBrief+'\n\nSources:\n'+researchSources.map(s=>s.title+' '+s.url).join('\n')).then(()=>alert('Research copied.'));}
-function copyResult(){navigator.clipboard.writeText(generatedBrief).then(()=>alert('Copied!'));}
-function dataUrlToBlob(dataUrl){const parts=dataUrl.split(',');const mime=(parts[0].match(/:(.*?);/)||[])[1]||'application/octet-stream';const binary=atob(parts[1]);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mime});}
-function isIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+
+function copyResearch(){
+ navigator.clipboard.writeText(
+  researchBrief+'\n\nSources:\n'+
+  researchSources.map(s=>s.title+' '+s.url).join('\n')
+ ).then(()=>alert('Research copied.'));
+}
+
+function copyResult(){
+ navigator.clipboard.writeText(generatedBrief).then(()=>alert('Copied!'));
+}
+
+function dataUrlToBlob(dataUrl){
+ const parts=dataUrl.split(',');
+ const mime=(parts[0].match(/:(.*?);/)||[])[1]||'application/octet-stream';
+ const binary=atob(parts[1]);
+ const bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return new Blob([bytes],{type:mime});
+}
+
+function isIOS(){
+ return /iPad|iPhone|iPod/.test(navigator.userAgent)||
+ (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+
 async function saveMedia(dataUrl,filename,type='image'){
  if(!dataUrl){alert('Media not available.');return;}
+
  try{
-  const blob=dataUrlToBlob(dataUrl);const file=new File([blob],filename,{type:blob.type||(type==='image'?'image/png':'audio/mpeg')});
-  if(isIOS()&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:filename});return;}catch(e){if(e.name==='AbortError')return;}}
+  const blob=dataUrlToBlob(dataUrl);
+  const file=new File([blob],filename,{
+   type:blob.type||(type==='image'?'image/png':'audio/mpeg')
+  });
+
+  if(isIOS()&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+   try{
+    await navigator.share({files:[file],title:filename});
+    return;
+   }catch(e){
+    if(e.name==='AbortError')return;
+   }
+  }
+
   const u=URL.createObjectURL(blob);
-  if(isIOS()){const w=window.open(u,'_blank');if(!w)window.location.href=u;alert(type==='image'?'Image opened. Tap Share → Save Image.':'Audio opened. Tap Share → Save to Files.');setTimeout(()=>URL.revokeObjectURL(u),120000);return;}
-  const a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);
- }catch(e){alert('Unable to save media.');}
+
+  if(isIOS()){
+   const w=window.open(u,'_blank');
+   if(!w)window.location.href=u;
+   alert(type==='image'?'Image opened. Tap Share → Save Image.':'Audio opened. Tap Share → Save to Files.');
+   setTimeout(()=>URL.revokeObjectURL(u),120000);
+   return;
+  }
+
+  const a=document.createElement('a');
+  a.href=u;
+  a.download=filename;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(u),30000);
+
+ }catch(e){
+  alert('Unable to save media.');
+ }
 }
+
+async function saveBlobFile(blob,filename){
+ const file=new File([blob],filename,{type:blob.type});
+
+ if(isIOS()&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+  try{
+   await navigator.share({files:[file],title:filename});
+   return;
+  }catch(e){
+   if(e.name==='AbortError')return;
+  }
+ }
+
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;
+ a.download=filename;
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+
+ if(isIOS()){
+  setTimeout(()=>{
+   window.location.href=url;
+  },500);
+ }
+
+ setTimeout(()=>URL.revokeObjectURL(url),120000);
+}
+
 function sectionText(text,heading,nextHeading){
- const re=new RegExp('(?:^|\\n)\\s*#+\\s*'+heading+'\\s*\\n([\\s\\S]*?)(?=\\n\\s*#+\\s*'+nextHeading+'\\b|$)','i');
- const m=text.match(re);return m?m[1].trim():'';
+ const re=new RegExp(
+  '(?:^|\\n)\\s*#+\\s*'+heading+
+  '\\s*\\n([\\s\\S]*?)(?=\\n\\s*#+\\s*'+nextHeading+'\\b|$)',
+  'i'
+ );
+ const m=text.match(re);
+ return m?m[1].trim():'';
 }
+
 function sceneBlocks(section){
- const re=/^\s*#{0,5}\s*(Scene\s*\d+\s*(?:\|[^\n]*)?)\s*$/gim;const matches=[...section.matchAll(re)];
- return matches.map((m,i)=>({heading:m[1].trim(),body:section.slice(m.index+m[0].length,matches[i+1]?.index??section.length).trim()}));
+ const re=/^\s*#{0,5}\s*(Scene\s*\d+\s*(?:\|[^\n]*)?)\s*$/gim;
+ const matches=[...section.matchAll(re)];
+
+ return matches.map((m,i)=>({
+  heading:m[1].trim(),
+  body:section.slice(
+   m.index+m[0].length,
+   matches[i+1]?.index??section.length
+  ).trim()
+ }));
 }
-function cleanTiming(s){return s.replace(/\|\s*\d+\s*[-–]\s*\d+\s*(?:sec|seconds)?/i,'').trim();}
+
+function cleanTiming(s){
+ return s.replace(/\|\s*\d+\s*[-–]\s*\d+\s*(?:sec|seconds)?/i,'').trim();
+}
+
 function getDialogueScenes(){
- let spoken=sectionText(generatedBrief,'2\\.\\s*spoken script','3\\.\\s*scene-by-scene storyboard');
+ let spoken=sectionText(
+  generatedBrief,
+  '2\\.\\s*spoken script',
+  '3\\.\\s*scene-by-scene storyboard'
+ );
+
  if(!spoken)spoken=generatedBrief;
- return sceneBlocks(spoken).map((b,i)=>({title:cleanTiming(b.heading)||'Scene '+(i+1),dialogue:b.body.replace(/^\s*(?:\*\*)?Dialogue(?:\*\*)?\s*:\s*/i,'').replace(/^\s*\[[^\]]*\]\s*$/gm,'').trim()})).filter(x=>x.dialogue);
+
+ return sceneBlocks(spoken).map((b,i)=>({
+  title:cleanTiming(b.heading)||'Scene '+(i+1),
+  dialogue:b.body
+   .replace(/^\s*(?:\*\*)?Dialogue(?:\*\*)?\s*:\s*/i,'')
+   .replace(/^\s*\[[^\]]*\]\s*$/gm,'')
+   .trim()
+ })).filter(x=>x.dialogue);
 }
+
 function getStoryboardScenes(){
- let story=sectionText(generatedBrief,'3\\.\\s*scene-by-scene storyboard','4\\.\\s*editing');
+ let story=sectionText(
+  generatedBrief,
+  '3\\.\\s*scene-by-scene storyboard',
+  '4\\.\\s*editing'
+ );
+
  if(!story)story=generatedBrief;
+
  return sceneBlocks(story).map((b,i)=>{
-  const m=b.body.match(/English\s*AI\s*Image\s*Prompt\s*:\s*([\s\S]*?)(?=\n\s*(?:Visual\s*:|Camera\s*:|#{1,5}\s*Scene|$))/i);
+  const m=b.body.match(
+   /English\s*AI\s*Image\s*Prompt\s*:\s*([\s\S]*?)(?=\n\s*(?:Visual\s*:|Camera\s*:|#{1,5}\s*Scene|$))/i
+  );
+
   let prompt=m?m[1].trim():'';
-  if(!prompt)prompt=b.body.replace(/^\s*(?:Visual|Camera)\s*:.*$/gim,'').trim();
-  return{title:cleanTiming(b.heading)||'Scene '+(i+1),prompt};
+  if(!prompt){
+   prompt=b.body.replace(/^\s*(?:Visual|Camera)\s*:.*$/gim,'').trim();
+  }
+
+  return{
+   title:cleanTiming(b.heading)||'Scene '+(i+1),
+   prompt
+  };
  }).filter(x=>x.prompt);
 }
 
 function createSceneCards(){
- const area=$('scenes');area.innerHTML='';const list=getStoryboardScenes();
- if(!list.length){$('sceneStatus').textContent='No storyboard image prompts found. Add “English AI Image Prompt:” under each scene.';return;}
+ const area=$('scenes');
+ area.innerHTML='';
+ const list=getStoryboardScenes();
+
+ if(!list.length){
+  $('sceneStatus').textContent='No storyboard image prompts found. Add “English AI Image Prompt:” under each scene.';
+  return;
+ }
+
  $('sceneStatus').textContent=list.length+' image scenes detected.';
- const all=document.createElement('button');all.textContent='🖼️ GENERATE ALL SCENE IMAGES';area.appendChild(all);
- const summary=document.createElement('div');summary.className='status';area.appendChild(summary);const cards=[];
+
+ const all=document.createElement('button');
+ all.textContent='🖼️ GENERATE ALL SCENE IMAGES';
+ area.appendChild(all);
+
+ const summary=document.createElement('div');
+ summary.className='status';
+ area.appendChild(summary);
+
+ const cards=[];
+
  list.forEach(s=>{
-  const card=document.createElement('div');card.className='scene';const h=document.createElement('h3');h.textContent='🎬 '+s.title;card.appendChild(h);
-  const l=document.createElement('label');l.textContent='Image prompt (English)';card.appendChild(l);
-  const ta=document.createElement('textarea');ta.value=s.prompt;card.appendChild(ta);
-  const btn=document.createElement('button');btn.textContent='GENERATE IMAGE 🖼️';card.appendChild(btn);
-  const st=document.createElement('div');st.className='status';card.appendChild(st);
-  const img=document.createElement('img');img.style.display='none';card.appendChild(img);
-  const dl=document.createElement('a');dl.className='download-link';dl.textContent='⬇️ DOWNLOAD IMAGE';dl.style.display='none';card.appendChild(dl);area.appendChild(card);
+  const card=document.createElement('div');
+  card.className='scene';
+
+  const h=document.createElement('h3');
+  h.textContent='🎬 '+s.title;
+  card.appendChild(h);
+
+  const l=document.createElement('label');
+  l.textContent='Image prompt (English)';
+  card.appendChild(l);
+
+  const ta=document.createElement('textarea');
+  ta.value=s.prompt;
+  card.appendChild(ta);
+
+  const btn=document.createElement('button');
+  btn.textContent='GENERATE IMAGE 🖼️';
+  card.appendChild(btn);
+
+  const st=document.createElement('div');
+  st.className='status';
+  card.appendChild(st);
+
+  const img=document.createElement('img');
+  img.style.display='none';
+  card.appendChild(img);
+
+  const dl=document.createElement('a');
+  dl.className='download-link';
+  dl.textContent='⬇️ DOWNLOAD IMAGE';
+  dl.style.display='none';
+  card.appendChild(dl);
+
+  area.appendChild(card);
+
   async function gen(){
-   const prompt=ta.value.trim();if(!prompt){st.textContent='Prompt is empty.';return;}
-   btn.disabled=true;btn.textContent='GENERATING...';st.textContent='Creating '+s.title+'...';dl.style.display='none';
+   const prompt=ta.value.trim();
+   if(!prompt){
+    st.textContent='Prompt is empty.';
+    return;
+   }
+
+   btn.disabled=true;
+   btn.textContent='GENERATING...';
+   st.textContent='Creating '+s.title+'...';
+   dl.style.display='none';
+
    try{
-    const r=await fetch('/api/generate-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,format:$('format').value})});
-    const d=await r.json();if(!r.ok)throw new Error(d.error||'Image generation failed');
-    img.src=d.image;img.style.display='block';dl.onclick=e=>{e.preventDefault();saveMedia(d.image,'NILVEX_'+s.title.replace(/[^a-z0-9]/gi,'_')+'.png','image');};dl.style.display='block';st.textContent='Image generated successfully ✅';
-   }catch(e){st.textContent='Image error: '+e.message;}finally{btn.disabled=false;btn.textContent='GENERATE IMAGE 🖼️';}
+    const r=await fetch('/api/generate-image',{
+     method:'POST',
+     headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({prompt,format:$('format').value})
+    });
+
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error||'Image generation failed');
+
+    img.src=d.image;
+    img.style.display='block';
+
+    dl.onclick=e=>{
+     e.preventDefault();
+     saveMedia(
+      d.image,
+      'NILVEX_'+s.title.replace(/[^a-z0-9]/gi,'_')+'.png',
+      'image'
+     );
+    };
+
+    dl.style.display='block';
+    st.textContent='Image generated successfully ✅';
+
+   }catch(e){
+    st.textContent='Image error: '+e.message;
+   }finally{
+    btn.disabled=false;
+    btn.textContent='GENERATE IMAGE 🖼️';
+   }
   }
-  btn.onclick=gen;cards.push({gen,st});
+
+  btn.onclick=gen;
+  cards.push({gen,st});
  });
- all.onclick=async()=>{all.disabled=true;let ok=0;for(let i=0;i<cards.length;i++){summary.textContent='Generating image '+(i+1)+' of '+cards.length;await cards[i].gen();if(cards[i].st.textContent.includes('successfully'))ok++;}summary.textContent=ok+' / '+cards.length+' images generated.';all.disabled=false;};
+
+ all.onclick=async()=>{
+  all.disabled=true;
+  let ok=0;
+
+  for(let i=0;i<cards.length;i++){
+   summary.textContent='Generating image '+(i+1)+' of '+cards.length;
+   await cards[i].gen();
+   if(cards[i].st.textContent.includes('successfully'))ok++;
+  }
+
+  summary.textContent=ok+' / '+cards.length+' images generated.';
+  all.disabled=false;
+ };
 }
 
+/* VOICE STUDIO + GLOBAL VOICE + COMBINED AUDIO */
+
 function createVoiceoverUI(){
- const area=$('voiceover');area.innerHTML='';const scenes=getDialogueScenes();
- const main=document.createElement('div');main.className='card';
- const h=document.createElement('h2');h.textContent='🎙️ Marathi & Hindi Voice Studio';main.appendChild(h);
- const p=document.createElement('p');p.textContent='Set a default voice and delivery for all scenes, then customize any scene individually.';main.appendChild(p);
- const global=document.createElement('div');global.className='scene';
+
+ const area=$('voiceover');
+ area.innerHTML='';
+
+ const scenes=getDialogueScenes();
+
+ const main=document.createElement('div');
+ main.className='card';
+
+ const h=document.createElement('h2');
+ h.textContent='🎙️ Marathi & Hindi Voice Studio';
+ main.appendChild(h);
+
+ const p=document.createElement('p');
+ p.textContent='Select one voice and delivery style for all scenes, or customize individual scenes.';
+ main.appendChild(p);
+
+ const global=document.createElement('div');
+ global.className='scene';
+
  global.innerHTML=`
  <h3>🎛️ Global Voice Settings</h3>
- <label>Voice Preset</label><select id="globalPreset">
- <option value="documentary">Documentary Narrator</option><option value="storytelling">Storytelling</option>
- <option value="energetic">Energetic Creator</option><option value="natural">Natural Conversation</option>
- <option value="news">News Presenter</option><option value="dramatic">Dramatic Narration</option></select>
- <label>Default Voice</label><select id="globalVoice">
- <option value="coral">Coral</option><option value="cedar">Cedar</option><option value="marin">Marin</option>
- <option value="onyx">Onyx</option><option value="alloy">Alloy</option><option value="ash">Ash</option>
- <option value="nova">Nova</option><option value="shimmer">Shimmer</option><option value="echo">Echo</option>
- <option value="fable">Fable</option><option value="sage">Sage</option><option value="verse">Verse</option><option value="ballad">Ballad</option></select>
- <label>Default Delivery</label><select id="globalStyle">
- <option value="cinematic">Cinematic</option><option value="energetic">Energetic</option><option value="news">News / Professional</option>
- <option value="calm">Calm</option><option value="conversational">Conversational</option><option value="dramatic">Dramatic</option></select>
+
+ <label>Voice Preset</label>
+ <select id="globalPreset">
+ <option value="documentary">Documentary Narrator</option>
+ <option value="storytelling">Storytelling</option>
+ <option value="energetic">Energetic Creator</option>
+ <option value="natural">Natural Conversation</option>
+ <option value="news">News Presenter</option>
+ <option value="dramatic">Dramatic Narration</option>
+ </select>
+
+ <label>Default Voice</label>
+ <select id="globalVoice">
+ <option value="coral">Coral</option>
+ <option value="cedar">Cedar</option>
+ <option value="marin">Marin</option>
+ <option value="onyx">Onyx</option>
+ <option value="alloy">Alloy</option>
+ <option value="ash">Ash</option>
+ <option value="nova">Nova</option>
+ <option value="shimmer">Shimmer</option>
+ <option value="echo">Echo</option>
+ <option value="fable">Fable</option>
+ <option value="sage">Sage</option>
+ <option value="verse">Verse</option>
+ <option value="ballad">Ballad</option>
+ </select>
+
+ <label>Default Delivery Style</label>
+ <select id="globalStyle">
+ <option value="cinematic">Cinematic</option>
+ <option value="energetic">Energetic</option>
+ <option value="news">News / Professional</option>
+ <option value="calm">Calm</option>
+ <option value="conversational">Conversational</option>
+ <option value="dramatic">Dramatic</option>
+ </select>
+
  <button id="applyVoiceSettings">APPLY TO ALL SCENES</button>
- <p class="small">Apply केल्यानंतर प्रत्येक Scene चा Voice आणि Style स्वतंत्रपणे बदलता येईल.</p>`;
+ <p class="small">एकदा Apply केल्यावर सर्व scenes साठी हाच Voice आणि Style वापरला जाईल.</p>
+ `;
+
  main.appendChild(global);
- const all=document.createElement('button');all.textContent='⚡ GENERATE ALL SCENE VOICES';main.appendChild(all);
- const allStatus=document.createElement('div');allStatus.className='status';main.appendChild(allStatus);
- const wrap=document.createElement('div');main.appendChild(wrap);area.appendChild(main);
- if(!scenes.length){allStatus.textContent='No dialogue scenes detected. Add “Scene 1” and “Dialogue:” headings.';all.disabled=true;return;}
- const cards=[],sceneSettings=[];
- const presetSettings={documentary:{style:'news',voice:'cedar'},storytelling:{style:'cinematic',voice:'coral'},energetic:{style:'energetic',voice:'marin'},natural:{style:'conversational',voice:'coral'},news:{style:'news',voice:'cedar'},dramatic:{style:'dramatic',voice:'onyx'}};
- $('globalPreset').onchange=()=>{const p=presetSettings[$('globalPreset').value];$('globalVoice').value=p.voice;$('globalStyle').value=p.style;};
- $('applyVoiceSettings').onclick=()=>{sceneSettings.forEach(x=>{x.voice.value=$('globalVoice').value;x.style.value=$('globalStyle').value;});allStatus.textContent='Global settings applied to all scenes.';};
- scenes.forEach(s=>{
-  const card=document.createElement('div');card.className='scene';const title=document.createElement('h3');title.textContent='🎙️ '+s.title;card.appendChild(title);
-  const l=document.createElement('label');l.textContent='Spoken Dialogue';card.appendChild(l);
-  const ta=document.createElement('textarea');ta.value=s.dialogue;card.appendChild(ta);
-  const vl=document.createElement('label');vl.textContent='Voice';card.appendChild(vl);
-  const voice=document.createElement('select');
-  [['coral','Coral'],['cedar','Cedar'],['marin','Marin'],['onyx','Onyx'],['alloy','Alloy'],['ash','Ash'],['nova','Nova'],['shimmer','Shimmer'],['echo','Echo'],['fable','Fable'],['sage','Sage'],['verse','Verse'],['ballad','Ballad']].forEach(x=>{const o=document.createElement('option');o.value=x[0];o.textContent=x[1];voice.appendChild(o);});
-  card.appendChild(voice);
-  const sl=document.createElement('label');sl.textContent='Delivery Style';card.appendChild(sl);
-  const style=document.createElement('select');[['cinematic','Cinematic'],['energetic','Energetic'],['news','News / Professional'],['calm','Calm'],['conversational','Conversational'],['dramatic','Dramatic']].forEach(x=>{const o=document.createElement('option');o.value=x[0];o.textContent=x[1];style.appendChild(o);});card.appendChild(style);
-  sceneSettings.push({voice,style});
-  const btn=document.createElement('button');btn.textContent='GENERATE VOICE 🎙️';card.appendChild(btn);
-  const retry=document.createElement('button');retry.className='secondary';retry.textContent='🔄 RETRY SCENE';retry.style.display='none';card.appendChild(retry);
-  const st=document.createElement('div');st.className='status';card.appendChild(st);const audioArea=document.createElement('div');card.appendChild(audioArea);wrap.appendChild(card);
-  async function gen(){
-   const spoken=ta.value.trim();if(!spoken){st.textContent='Dialogue is empty.';return;}if(spoken.length>4096){st.textContent='Scene exceeds 4096 characters. Split it into smaller scenes.';return;}
-   btn.disabled=true;retry.disabled=true;st.textContent='Generating audio...';audioArea.innerHTML='';
-   try{
-    const r=await fetch('/api/generate-voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken,voice:voice.value,style:style.value,language:$('language').value})});
-    const d=await r.json();if(!r.ok)throw new Error(d.error||'Voice generation failed');
-    const audio=document.createElement('audio');audio.controls=true;audio.src=d.audio;audioArea.appendChild(audio);
-    const link=document.createElement('a');link.className='download-link';link.href='#';link.textContent='⬇️ DOWNLOAD SCENE AUDIO';
-    link.onclick=e=>{e.preventDefault();saveMedia(d.audio,'NILVEX_'+s.title.replace(/\W/g,'_')+'.mp3','audio');};audioArea.appendChild(link);
-    st.textContent='Voice generated successfully ✅';retry.style.display='none';
-   }catch(e){st.textContent='Voice error: '+e.message;retry.style.display='block';}
-   finally{btn.disabled=false;retry.disabled=false;}
+
+ const all=document.createElement('button');
+ all.textContent='⚡ GENERATE ALL SCENE VOICES';
+ main.appendChild(all);
+
+ const combined=document.createElement('button');
+ combined.className='secondary';
+ combined.textContent='⬇️ DOWNLOAD COMBINED AUDIO';
+ combined.disabled=true;
+ main.appendChild(combined);
+
+ const allStatus=document.createElement('div');
+ allStatus.className='status';
+ main.appendChild(allStatus);
+
+ const wrap=document.createElement('div');
+ main.appendChild(wrap);
+
+ area.appendChild(main);
+
+ if(!scenes.length){
+  allStatus.textContent='No dialogue scenes detected. Add Scene headings and Dialogue.';
+  all.disabled=true;
+  return;
+ }
+
+ const cards=[];
+ const sceneSettings=[];
+ const audioResults=new Map();
+
+ const presetSettings={
+  documentary:{style:'news',voice:'cedar'},
+  storytelling:{style:'cinematic',voice:'coral'},
+  energetic:{style:'energetic',voice:'marin'},
+  natural:{style:'conversational',voice:'coral'},
+  news:{style:'news',voice:'cedar'},
+  dramatic:{style:'dramatic',voice:'onyx'}
+ };
+
+ $('globalPreset').onchange=()=>{
+  const selected=presetSettings[$('globalPreset').value];
+  $('globalVoice').value=selected.voice;
+  $('globalStyle').value=selected.style;
+ };
+
+ $('applyVoiceSettings').onclick=()=>{
+  sceneSettings.forEach(x=>{
+   x.voice.value=$('globalVoice').value;
+   x.style.value=$('globalStyle').value;
+  });
+
+  audioResults.clear();
+  combined.disabled=true;
+
+  allStatus.textContent='Same voice and style applied to all scenes. Generate audio again.';
+ };
+
+ /* Build combined WAV from all generated scene audio */
+
+ async function makeCombinedAudio(){
+
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+
+  if(!AudioCtx){
+   throw new Error('Audio merging is not supported in this browser.');
   }
-  btn.onclick=gen;retry.onclick=gen;cards.push({gen,st});
+
+  const ctx=new AudioCtx();
+  const buffers=[];
+
+  try{
+
+   for(let i=0;i<scenes.length;i++){
+
+    const data=audioResults.get(i);
+
+    if(!data){
+     throw new Error('Scene '+(i+1)+' audio is missing.');
+    }
+
+    const blob=dataUrlToBlob(data);
+    const decoded=await ctx.decodeAudioData(
+     await blob.arrayBuffer()
+    );
+
+    buffers.push(decoded);
+   }
+
+   const sampleRate=ctx.sampleRate;
+   const channels=2;
+
+   const totalLength=buffers.reduce(
+    (sum,b)=>sum+Math.ceil(b.duration*sampleRate),
+    0
+   );
+
+   const output=ctx.createBuffer(
+    channels,
+    totalLength,
+    sampleRate
+   );
+
+   let offset=0;
+
+   buffers.forEach(buffer=>{
+
+    const length=Math.ceil(buffer.duration*sampleRate);
+
+    for(let ch=0;ch<channels;ch++){
+
+     const source=buffer.getChannelData(
+      Math.min(ch,buffer.numberOfChannels-1)
+     );
+
+     const target=output.getChannelData(ch);
+
+     const copyLength=Math.min(length,source.length);
+
+     target.set(source.subarray(0,copyLength),offset);
+    }
+
+    offset+=length;
+   });
+
+   return encodeWav(output);
+
+  }finally{
+   await ctx.close();
+  }
+ }
+
+ function encodeWav(buffer){
+
+  const channels=buffer.numberOfChannels;
+  const sampleRate=buffer.sampleRate;
+  const length=buffer.length;
+  const bytesPerSample=2;
+  const blockAlign=channels*bytesPerSample;
+  const dataSize=length*blockAlign;
+
+  const array=new ArrayBuffer(44+dataSize);
+  const view=new DataView(array);
+
+  function writeString(offset,string){
+   for(let i=0;i<string.length;i++){
+    view.setUint8(offset+i,string.charCodeAt(i));
+   }
+  }
+
+  writeString(0,'RIFF');
+  view.setUint32(4,36+dataSize,true);
+  writeString(8,'WAVE');
+  writeString(12,'fmt ');
+  view.setUint32(16,16,true);
+  view.setUint16(20,1,true);
+  view.setUint16(22,channels,true);
+  view.setUint32(24,sampleRate,true);
+  view.setUint32(28,sampleRate*blockAlign,true);
+  view.setUint16(32,blockAlign,true);
+  view.setUint16(34,16,true);
+  writeString(36,'data');
+  view.setUint32(40,dataSize,true);
+
+  const left=buffer.getChannelData(0);
+  const right=channels>1?buffer.getChannelData(1):left;
+
+  let offset=44;
+
+  for(let i=0;i<length;i++){
+
+   for(let ch=0;ch<channels;ch++){
+
+    let sample=ch===0?left[i]:right[i];
+
+    sample=Math.max(-1,Math.min(1,sample));
+
+    view.setInt16(
+     offset,
+     sample<0?sample*32768:sample*32767,
+     true
+    );
+
+    offset+=2;
+   }
+  }
+
+  return new Blob([array],{type:'audio/wav'});
+ }
+
+ combined.onclick=async()=>{
+
+  combined.disabled=true;
+  allStatus.textContent='Combining all scene audio...';
+
+  try{
+
+   const wav=await makeCombinedAudio();
+
+   await saveBlobFile(
+    wav,
+    'NILVEX_Complete_Voiceover.wav'
+   );
+
+   allStatus.textContent='Combined audio created successfully.';
+
+  }catch(e){
+
+   allStatus.textContent='Combined audio error: '+e.message;
+
+  }finally{
+
+   combined.disabled=audioResults.size!==scenes.length;
+  }
+ };
+
+ /* Create individual scene controls */
+
+ scenes.forEach((s,index)=>{
+
+  const card=document.createElement('div');
+  card.className='scene';
+
+  const title=document.createElement('h3');
+  title.textContent='🎙️ '+s.title;
+  card.appendChild(title);
+
+  const l=document.createElement('label');
+  l.textContent='Spoken Dialogue';
+  card.appendChild(l);
+
+  const ta=document.createElement('textarea');
+  ta.value=s.dialogue;
+  card.appendChild(ta);
+
+  const vl=document.createElement('label');
+  vl.textContent='Voice';
+  card.appendChild(vl);
+
+  const voice=document.createElement('select');
+
+  [
+   ['coral','Coral'],
+   ['cedar','Cedar'],
+   ['marin','Marin'],
+   ['onyx','Onyx'],
+   ['alloy','Alloy'],
+   ['ash','Ash'],
+   ['nova','Nova'],
+   ['shimmer','Shimmer'],
+   ['echo','Echo'],
+   ['fable','Fable'],
+   ['sage','Sage'],
+   ['verse','Verse'],
+   ['ballad','Ballad']
+  ].forEach(x=>{
+
+   const o=document.createElement('option');
+   o.value=x[0];
+   o.textContent=x[1];
+   voice.appendChild(o);
+
+  });
+
+  card.appendChild(voice);
+
+  const sl=document.createElement('label');
+  sl.textContent='Delivery Style';
+  card.appendChild(sl);
+
+  const style=document.createElement('select');
+
+  [
+   ['cinematic','Cinematic'],
+   ['energetic','Energetic'],
+   ['news','News / Professional'],
+   ['calm','Calm'],
+   ['conversational','Conversational'],
+   ['dramatic','Dramatic']
+  ].forEach(x=>{
+
+   const o=document.createElement('option');
+   o.value=x[0];
+   o.textContent=x[1];
+   style.appendChild(o);
+
+  });
+
+  card.appendChild(style);
+
+  sceneSettings.push({voice,style});
+
+  const btn=document.createElement('button');
+  btn.textContent='GENERATE VOICE 🎙️';
+  card.appendChild(btn);
+
+  const retry=document.createElement('button');
+  retry.className='secondary';
+  retry.textContent='🔄 RETRY SCENE';
+  retry.style.display='none';
+  card.appendChild(retry);
+
+  const st=document.createElement('div');
+  st.className='status';
+  card.appendChild(st);
+
+  const audioArea=document.createElement('div');
+  card.appendChild(audioArea);
+
+  wrap.appendChild(card);
+
+  async function gen(){
+
+   const spoken=ta.value.trim();
+
+   if(!spoken){
+    st.textContent='Dialogue is empty.';
+    return false;
+   }
+
+   if(spoken.length>4096){
+    st.textContent='Scene exceeds 4096 characters. Split it into smaller scenes.';
+    return false;
+   }
+
+   btn.disabled=true;
+   retry.disabled=true;
+   st.textContent='Generating audio...';
+   audioArea.innerHTML='';
+
+   audioResults.delete(index);
+   combined.disabled=true;
+
+   try{
+
+    const r=await fetch('/api/generate-voice',{
+     method:'POST',
+     headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({
+      text:spoken,
+      voice:voice.value,
+      style:style.value,
+      language:$('language').value
+     })
+    });
+
+    const d=await r.json();
+
+    if(!r.ok){
+     throw new Error(d.error||'Voice generation failed');
+    }
+
+    if(!d.audio){
+     throw new Error('Audio data was not returned by the server.');
+    }
+
+    audioResults.set(index,d.audio);
+
+    const audio=document.createElement('audio');
+    audio.controls=true;
+    audio.src=d.audio;
+    audioArea.appendChild(audio);
+
+    const link=document.createElement('a');
+    link.className='download-link';
+    link.href='#';
+    link.textContent='⬇️ DOWNLOAD SCENE AUDIO';
+
+    link.onclick=e=>{
+     e.preventDefault();
+
+     saveMedia(
+      d.audio,
+      'NILVEX_Scene_'+(index+1)+'.mp3',
+      'audio'
+     );
+    };
+
+    audioArea.appendChild(link);
+
+    st.textContent='Voice generated successfully ✅';
+    retry.style.display='none';
+
+    if(audioResults.size===scenes.length){
+
+     combined.disabled=false;
+
+     allStatus.textContent=
+      'All scene audio ready. Download your complete voiceover below.';
+
+    }
+
+    return true;
+
+   }catch(e){
+
+    st.textContent='Voice error: '+e.message;
+    retry.style.display='block';
+
+    return false;
+
+   }finally{
+
+    btn.disabled=false;
+    retry.disabled=false;
+
+   }
+  }
+
+  btn.onclick=gen;
+  retry.onclick=gen;
+
+  cards.push({gen,st});
+
  });
- all.onclick=async()=>{all.disabled=true;let ok=0;for(let i=0;i<cards.length;i++){allStatus.textContent='Generating scene voice '+(i+1)+' of '+cards.length+'...';await cards[i].gen();if(cards[i].st.textContent.includes('successfully'))ok++;}allStatus.textContent=ok+' of '+cards.length+' scene voices generated.';all.disabled=false;};
+
+ /* Generate all scene voices sequentially */
+
+ all.onclick=async()=>{
+
+  all.disabled=true;
+  combined.disabled=true;
+
+  audioResults.clear();
+
+  let ok=0;
+
+  for(let i=0;i<cards.length;i++){
+
+   allStatus.textContent=
+    'Generating scene voice '+(i+1)+' of '+cards.length+'...';
+
+   if(await cards[i].gen())ok++;
+
+  }
+
+  if(ok===scenes.length){
+
+   allStatus.textContent=
+    'All scenes generated. Combined audio is ready.';
+
+   combined.disabled=false;
+
+  }else{
+
+   allStatus.textContent=
+    ok+' of '+scenes.length+
+    ' scenes generated. Retry failed scenes.';
+
+  }
+
+  all.disabled=false;
+
+ };
+
 }
 </script>
 </body>
